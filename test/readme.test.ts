@@ -7,14 +7,8 @@ import { connect } from './tools/harness.js';
  * it off this list; when it's empty, delete it. Keeps the README and the server in step.
  */
 const NOT_YET_BUILT = new Set([
-  'search',
   'title_details',
   'where_to_watch',
-  'browse_provider',
-  'trending',
-  'recommendations',
-  'list_providers',
-  'person',
   'whats_on',
   'channel_schedule',
   'find_on_tv',

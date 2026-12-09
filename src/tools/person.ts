@@ -1,9 +1,163 @@
+import { z } from 'zod';
+import { id, parse } from '../tmdb/api.js';
+import { jsonResult, READ_ONLY, runTool } from './result.js';
+import {
+  asOf,
+  cached,
+  imageUrl,
+  languageInput,
+  ListItem,
+  type MediaType,
+  type Title,
+  titleSummary,
+  tmdbCalls,
+  tmdbIdInput,
+  tmdbUrl,
+  trimText,
+  yearOf,
+} from './shared.js';
 import type { ToolModule } from './types.js';
 
-/** Tools: person. Not built yet. */
+const Credit = ListItem.extend({
+  media_type: z.string(),
+  genre_ids: z.array(z.number().int()).max(50).optional(),
+  character: z.string().nullish(),
+  job: z.string().nullish(),
+  department: z.string().nullish(),
+});
+type Credit = z.infer<typeof Credit>;
+
+const Person = z.object({
+  id: z.number().int(),
+  name: z.string(),
+  known_for_department: z.string().nullish(),
+  birthday: z.string().nullish(),
+  deathday: z.string().nullish(),
+  place_of_birth: z.string().nullish(),
+  biography: z.string().nullish(),
+  profile_path: z.string().nullish(),
+  combined_credits: z.object({
+    cast: z.array(Credit).max(5000),
+    crew: z.array(Credit).max(5000),
+  }),
+});
+
+/** TMDb's Talk and News TV genres: appearances as themselves, not work they're known for. */
+const SELF_GENRES = new Set([10767, 10763]);
+const KNOWN_FOR = 5;
+const FILMOGRAPHY = 20;
+const BIO_CHARS = 600;
+
+interface FilmographyEntry {
+  id: number;
+  type: MediaType;
+  title: string;
+  year?: number;
+  role?: string;
+}
+
+interface Work {
+  item: Credit;
+  type: MediaType;
+  roles: string[];
+  votes: number;
+}
+
+/** Merge a person's credits by title (an actor-producer's two credits make one line). */
+function works(credits: readonly Credit[]): Work[] {
+  const byTitle = new Map<string, Work>();
+  for (const credit of credits) {
+    const type = credit.media_type;
+    if (type !== 'movie' && type !== 'tv') continue;
+    if ((credit.genre_ids ?? []).some((genre) => SELF_GENRES.has(genre))) continue;
+    const key = `${type}:${credit.id}`;
+    const work = byTitle.get(key) ?? { item: credit, type, roles: [], votes: 0 };
+    const role = (credit.character ?? credit.job ?? '').trim();
+    if (role !== '' && !work.roles.includes(role)) work.roles.push(role);
+    work.votes = Math.max(work.votes, credit.vote_count ?? 0);
+    byTitle.set(key, work);
+  }
+  return [...byTitle.values()].sort((a, b) => b.votes - a.votes);
+}
+
+function isoDate(date: string | null | undefined): string | undefined {
+  return date !== null && date !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined;
+}
+
 export const personTools: ToolModule = {
   name: 'person',
-  register() {
-    // Registered by the slice that builds these tools.
+  register(server, context) {
+    server.registerTool(
+      'person',
+      {
+        title: 'Person',
+        description:
+          "An actor's or film-maker's short bio, what they're best known for and their most " +
+          'notable work (top 20 by TMDb votes, with role). Use for "what has Florence Pugh been ' +
+          'in?" or "who is Denis Villeneuve?". Get the id from search with type person first.',
+        inputSchema: { id: tmdbIdInput, language: languageInput },
+        annotations: READ_ONLY,
+      },
+      ({ id: personId, language }) =>
+        runTool(context, 'person', async () => {
+          const lang = language ?? context.defaults.language;
+          const result = await cached(context, 'details', `person:${personId}:${lang}`, async () =>
+            parse(
+              Person,
+              await context.tmdb.get(`3/person/${id(personId)}`, {
+                append_to_response: 'combined_credits',
+                language: lang,
+              }),
+            ),
+          );
+          const person = result.value;
+          const department = person.known_for_department ?? undefined;
+          const credits = person.combined_credits;
+          // Known for: their main department's work (acting roles for an actor, and so on).
+          const main =
+            department === undefined || department === 'Acting'
+              ? credits.cast
+              : credits.crew.filter((c) => c.department === department);
+          const knownFor: Title[] = works(main.length > 0 ? main : credits.cast)
+            .slice(0, KNOWN_FOR)
+            .map((work) => titleSummary(work.item, work.type));
+          const filmography: FilmographyEntry[] = works([...credits.cast, ...credits.crew])
+            .slice(0, FILMOGRAPHY)
+            .map((work) => {
+              const year = yearOf(
+                work.type === 'movie' ? work.item.release_date : work.item.first_air_date,
+              );
+              return {
+                id: work.item.id,
+                type: work.type,
+                title: titleSummary(work.item, work.type).title,
+                ...(year === undefined ? {} : { year }),
+                ...(work.roles.length === 0 ? {} : { role: work.roles.join('; ') }),
+              };
+            });
+          const born = isoDate(person.birthday);
+          const died = isoDate(person.deathday);
+          const place = person.place_of_birth?.trim();
+          const bio = trimText(person.biography, BIO_CHARS);
+          const profile = imageUrl(person.profile_path, 'w185');
+          return jsonResult(
+            {
+              id: person.id,
+              name: person.name,
+              ...(department === undefined ? {} : { knownForDepartment: department }),
+              ...(born === undefined ? {} : { born }),
+              ...(died === undefined ? {} : { died }),
+              ...(place === undefined || place === '' ? {} : { placeOfBirth: place }),
+              ...(bio === undefined ? {} : { bio }),
+              ...(profile === undefined ? {} : { profileUrl: profile }),
+              knownFor,
+              filmography,
+              tmdbUrl: tmdbUrl('person', person.id),
+              asOf: asOf(result),
+            },
+            { count: filmography.length, tmdbCalls: tmdbCalls(result) },
+          );
+        }),
+    );
   },
 };
