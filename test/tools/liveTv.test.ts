@@ -1,0 +1,316 @@
+import { describe, expect, it } from 'vitest';
+import { EpgStore } from '../../src/epg/store.js';
+import { createLogger } from '../../src/util/logger.js';
+import { fakeEpg, GENERATED_AT } from '../fakeEpg.js';
+import { audits, connect, expectNoSecrets, NOW, textOf } from './harness.js';
+
+type Json = Record<string, unknown>;
+type Row = Json & { title: string; channel: string; channelNumber: string; start: string };
+
+/** A client over a real EpgStore reading the fake EPG, sharing the harness clock. */
+async function setup(now = NOW) {
+  const epg = fakeEpg();
+  const clock = { now };
+  const store = new EpgStore({
+    fetch: epg.fetch,
+    logger: createLogger({ level: 'silent' }),
+    defaultTvRegion: 'East Midlands HD',
+    now: () => clock.now,
+  });
+  const client = await connect({ epg: store, now });
+  const call = async (name: string, args: Json = {}) => {
+    client.clock.now = clock.now;
+    const result = await client.call(name, args);
+    return { result, data: (result.structuredContent ?? {}) as Json, text: textOf(result) };
+  };
+  return { ...client, call, epg, clock };
+}
+
+const rows = (data: Json) => data.airings as Row[];
+
+describe('whats_on', () => {
+  it("shows what's on now on each TV channel, with what's next, by channel number", async () => {
+    const { call, lines, epg } = await setup();
+    const { result, data } = await call('whats_on');
+    expect(result.isError).toBeFalsy();
+    expect(data).toMatchObject({
+      at: '2026-12-09T12:00:00+00:00',
+      region: 'East Midlands HD',
+      page: 1,
+      totalPages: 1,
+      asOf: GENERATED_AT,
+    });
+    const airings = rows(data);
+    expect(airings.map((a) => a.channelNumber)).toEqual(['101', '102', '103', '313', '951']);
+    expect(airings[0]).toMatchObject({
+      channel: 'BBC One EMidHD',
+      title: 'Homes Under the Hammer',
+      start: '2026-12-09T11:15:00+00:00',
+      end: '2026-12-09T12:15:00+00:00',
+      tmdb: { id: 8106, type: 'tv' },
+      season: 26,
+      episode: 33,
+      next: { title: 'Bargain Hunt', start: '2026-12-09T12:15:00+00:00' },
+    });
+    expect(airings.every((a) => a.channelNumber !== '0101')).toBe(true);
+    expect(audits(lines)[0]).toMatchObject({ tool: 'whats_on', outcome: 'ok' });
+    expectNoSecrets([...lines, JSON.stringify(result)]);
+    expect(epg.state.requests).toHaveLength(5);
+  });
+
+  it('reads "21:00" as today, UK time, and serves a repeat from memory', async () => {
+    const { call, epg } = await setup();
+    const { data } = await call('whats_on', { at: '21:00', channels: ['BBC One', 'Film4'] });
+    expect(data.at).toBe('2026-12-09T21:00:00+00:00');
+    expect(rows(data).map((a) => a.title)).toEqual(['MasterChef: The Professionals', 'Stillwater']);
+    await call('whats_on', { at: '9pm' });
+    expect(epg.state.requests).toHaveLength(5);
+  });
+
+  it('lists films starting in a window, soonest first', async () => {
+    const { call } = await setup();
+    const { data } = await call('whats_on', { at: '18:00', until: '23:59', kind: 'film' });
+    expect(data.until).toBe('2026-12-09T23:59:00+00:00');
+    const titles = rows(data).map((a) => `${a.start.slice(11, 16)} ${a.title}`);
+    expect(titles).toContain('19:05 Taxi');
+    expect(titles).toContain('21:00 Stillwater');
+    expect(titles).toContain('23:40 Premium Rush');
+    const starts = rows(data).map((a) => a.start);
+    expect(starts).toEqual([...starts].sort());
+    expect(rows(data).every((a) => (a.tmdb as Json).type === 'movie')).toBe(true);
+  });
+
+  it('wraps a window past midnight and filters by genre name or id', async () => {
+    const { call } = await setup();
+    const { data } = await call('whats_on', {
+      at: '22:00',
+      until: '02:00',
+      genres: ['Thriller'],
+      channels: ['313'],
+    });
+    expect(data.until).toBe('2026-12-10T02:00:00+00:00');
+    expect(rows(data).map((a) => a.title)).toContain('Premium Rush');
+    const byId = await call('whats_on', {
+      at: '22:00',
+      until: '02:00',
+      genres: [53],
+      channels: ['313'],
+    });
+    expect(rows(byId.data)).toEqual(rows(data));
+  });
+
+  it('pages results', async () => {
+    const { call } = await setup();
+    const { data } = await call('whats_on', { at: '06:00', until: '23:59', limit: 10, page: 2 });
+    expect(rows(data)).toHaveLength(10);
+    expect(data).toMatchObject({ page: 2 });
+    expect(data.totalPages).toBe(Math.ceil((data.total as number) / 10));
+  });
+
+  it('switches region and type', async () => {
+    const { call } = await setup();
+    const london = await call('whats_on', { tv_region: 'London', channels: ['101'] });
+    expect(rows(london.data)[0]?.channel).toBe('BBC One Lon HD');
+    const radio = await call('whats_on', { type: 'radio' });
+    expect(rows(radio.data).map((a) => a.channelNumber)).toEqual(['0101']);
+  });
+
+  it('rejects bad times, windows, channels, genres and regions with a useful message', async () => {
+    const { call } = await setup();
+    const cases: [Json, RegExp][] = [
+      [{ at: 'soonish' }, /`at` must be/],
+      [{ at: '2026-12-20T20:00' }, /covers 2026-12-09 to 2026-12-10/],
+      [{ at: '18:00', until: '2026-12-10T19:00' }, /at most 24 hours/],
+      [{ channels: ['BBC Too'] }, /Closest: BBC Two HD \(102\)/],
+      [{ genres: ['Sportsball'] }, /Unknown genre/],
+      [{ tv_region: 'Narnia' }, /Unknown TV region/],
+    ];
+    for (const [args, message] of cases) {
+      const { result, text } = await call('whats_on', args);
+      expect(result.isError, JSON.stringify(args)).toBe(true);
+      expect(text).toMatch(message);
+    }
+  });
+
+  it('says live TV is unavailable when the EPG is down', async () => {
+    const { call, epg, lines } = await setup();
+    epg.state.down = 'network';
+    const { result, text } = await call('whats_on');
+    expect(result.isError).toBe(true);
+    expect(text).toMatch(/Live TV data is unavailable/);
+    expectNoSecrets([...lines, text]);
+  });
+
+  it('says live TV is unavailable without a store', async () => {
+    const { call, text } = await (async () => {
+      const client = await connect();
+      const result = await client.call('whats_on');
+      return { call: client.call, text: textOf(result) };
+    })();
+    expect(call).toBeDefined();
+    expect(text).toMatch(/Live TV data is unavailable/);
+  });
+
+  it('marks stale data', async () => {
+    const { call, epg, clock } = await setup();
+    await call('whats_on');
+    epg.state.down = 500;
+    clock.now += 10 * 60_000;
+    const { result, data } = await call('whats_on');
+    expect(result.isError).toBeFalsy();
+    expect(data).toMatchObject({ stale: true, asOf: GENERATED_AT });
+  });
+
+  it('keeps a full page well under 10 KB', async () => {
+    const { result } = await (
+      await setup()
+    ).call('whats_on', {
+      at: '06:00',
+      until: '23:59',
+      limit: 40,
+    });
+    expect(JSON.stringify(result.structuredContent).length).toBeLessThan(10_000);
+  });
+
+  it('adds descriptions only when asked', async () => {
+    const { call } = await setup();
+    const plain = await call('whats_on', { channels: ['101'] });
+    expect(rows(plain.data)[0]).not.toHaveProperty('description');
+    const detailed = await call('whats_on', { channels: ['101'], details: true });
+    expect(rows(detailed.data)[0]?.description).toMatch(/^33\/80\. Martin and Martel/);
+  });
+});
+
+describe('channel_schedule', () => {
+  it("lists a channel's day, UK time", async () => {
+    const { call, lines } = await setup();
+    const { result, data } = await call('channel_schedule', { channel: 'BBC One' });
+    expect(result.isError).toBeFalsy();
+    expect(data).toMatchObject({
+      channel: 'BBC One EMidHD',
+      channelNumber: '101',
+      region: 'East Midlands HD',
+      date: '2026-12-09',
+      asOf: GENERATED_AT,
+    });
+    const airings = rows(data);
+    // The programme running over midnight is included; the day ends at the next midnight.
+    expect(airings[0]?.start).toBe('2026-12-08T23:30:00+00:00');
+    expect(airings.at(-1)?.title).toBe('MOTD: UEFA Champions League');
+    expect(airings.map((a) => a.title)).toContain('EastEnders');
+    expect(airings[0]).not.toHaveProperty('description');
+    expect(JSON.stringify(data).length).toBeLessThan(10_000);
+    expectNoSecrets([...lines, JSON.stringify(result)]);
+  });
+
+  it('takes tomorrow, weekdays and numbers', async () => {
+    const { call } = await setup();
+    const { data } = await call('channel_schedule', { channel: '313', date: 'tomorrow' });
+    expect(data).toMatchObject({ channel: 'Film4 HD', date: '2026-12-10' });
+    expect(rows(data).length).toBeGreaterThan(5);
+    const thursday = await call('channel_schedule', { channel: '313', date: 'Thursday' });
+    expect(thursday.data.date).toBe('2026-12-10');
+  });
+
+  it('rejects days outside the guide and unknown channels', async () => {
+    const { call } = await setup();
+    const late = await call('channel_schedule', { channel: '101', date: '2026-12-25' });
+    expect(late.result.isError).toBe(true);
+    expect(late.text).toMatch(/covers 2026-12-09 to 2026-12-10/);
+    const unknown = await call('channel_schedule', { channel: '999' });
+    expect(unknown.text).toMatch(/No channel is numbered 999/);
+  });
+});
+
+describe('find_on_tv', () => {
+  it('finds a film by TMDb id in the region', async () => {
+    const { call, lines } = await setup();
+    const { result, data } = await call('find_on_tv', { tmdb_id: 616651, type: 'movie' });
+    expect(result.isError).toBeFalsy();
+    expect(data).toMatchObject({ matchedBy: 'tmdb_id', region: 'East Midlands HD', total: 1 });
+    expect(rows(data)[0]).toMatchObject({
+      channel: 'Film4 HD',
+      channelNumber: '313',
+      start: '2026-12-09T21:00:00+00:00',
+      title: 'Stillwater',
+    });
+    expectNoSecrets([...lines, JSON.stringify(result)]);
+    expect(JSON.stringify(audits(lines))).not.toContain('616651');
+  });
+
+  it('finds a series by id without a type, soonest first, within the days asked', async () => {
+    const { call } = await setup();
+    const all = await call('find_on_tv', { tmdb_id: 1871 });
+    const titles = rows(all.data).map((a) => a.title);
+    expect(titles.length).toBeGreaterThan(0);
+    expect(new Set(titles)).toEqual(new Set(['EastEnders']));
+    const starts = rows(all.data).map((a) => a.start);
+    expect(starts).toEqual([...starts].sort());
+  });
+
+  it('matches titles, including ones Sky cut short', async () => {
+    const { call } = await setup();
+    const { data } = await call('find_on_tv', { query: 'masterchef the professionals' });
+    expect(data.matchedBy).toBe('title');
+    expect(rows(data)[0]?.title).toBe('MasterChef: The Professionals');
+    const prefix = await call('find_on_tv', { query: 'MasterChef' });
+    expect(rows(prefix.data).length).toBeGreaterThan(0);
+    const none = await call('find_on_tv', { query: 'Master' });
+    expect(rows(none.data)).toEqual([]);
+  });
+
+  it('leaves out what has finished', async () => {
+    const { call } = await setup(Date.parse('2026-12-09T23:50:00Z'));
+    const { data } = await call('find_on_tv', { tmdb_id: 616651, type: 'movie' });
+    expect(data.total).toBe(0);
+  });
+
+  it('needs an id or a query', async () => {
+    const { call } = await setup();
+    const { result, text } = await call('find_on_tv', {});
+    expect(result.isError).toBe(true);
+    expect(text).toMatch(/tmdb_id \(with type\) or query/);
+  });
+});
+
+describe('list_channels', () => {
+  it('lists TV channels and numbers in the default region', async () => {
+    const { call, lines } = await setup();
+    const { result, data } = await call('list_channels');
+    expect(result.isError).toBeFalsy();
+    expect(data).toMatchObject({ region: 'East Midlands HD', total: 5, asOf: GENERATED_AT });
+    expect((data.channels as Json[])[0]).toEqual({
+      number: '101',
+      name: 'BBC One EMidHD',
+      hd: true,
+    });
+    expectNoSecrets([...lines, JSON.stringify(result)]);
+  });
+
+  it('filters by name and type', async () => {
+    const { call } = await setup();
+    const bbc = await call('list_channels', { query: 'bbc one' });
+    expect((bbc.data.channels as Json[]).map((c) => c.name)).toEqual([
+      'BBC One EMidHD',
+      'BBC One Lon HD',
+    ]);
+    const radio = await call('list_channels', { type: 'radio' });
+    expect(radio.data.channels).toEqual([{ number: '0101', name: 'BBC R1' }]);
+  });
+
+  it('lists the regions', async () => {
+    const { call } = await setup();
+    const { data } = await call('list_channels', { regions: true });
+    const regions = data.regions as Json[];
+    expect(regions).toContainEqual({ name: 'East Midlands HD', id: '4101:20', nation: 'England' });
+    expect(regions).toContainEqual({ name: '4109:2', id: '4109:2' });
+    expect(data.note).toMatch(/Scotland, Wales and Northern Ireland/);
+  });
+
+  it('takes a bouquet:subBouquet region', async () => {
+    const { call } = await setup();
+    const { data } = await call('list_channels', { tv_region: '4109:2' });
+    expect(data).toMatchObject({ region: '4109:2' });
+    expect((data.channels as Json[]).map((c) => c.name)).toContain('BBC One NI HD');
+  });
+});

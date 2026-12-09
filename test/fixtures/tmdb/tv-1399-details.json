@@ -1,0 +1,117 @@
+{
+  "id": 1399,
+  "name": "Game of Thrones",
+  "first_air_date": "2011-04-17",
+  "overview": "Seven noble families fight for control of the mythical land of Westeros.",
+  "vote_average": 8.2,
+  "vote_count": 4682,
+  "poster_path": "/gwPSoYUHAKmdyVywgLpKKA4BjRr.jpg",
+  "genres": [
+    {
+      "id": 10765,
+      "name": "Sci-Fi & Fantasy"
+    },
+    {
+      "id": 18,
+      "name": "Drama"
+    }
+  ],
+  "status": "Returning Series",
+  "number_of_seasons": 7,
+  "number_of_episodes": 67,
+  "episode_run_time": [60],
+  "created_by": [
+    {
+      "id": 9813,
+      "name": "David Benioff"
+    }
+  ],
+  "networks": [
+    {
+      "name": "HBO"
+    }
+  ],
+  "credits": {
+    "cast": [
+      {
+        "adult": false,
+        "gender": 2,
+        "id": 22970,
+        "known_for_department": "Acting",
+        "name": "Peter Dinklage",
+        "original_name": "Peter Dinklage",
+        "popularity": 12.432,
+        "profile_path": "/aKX0Ypma8RkcaGMi3Jx2hWaNnk.jpg",
+        "cast_id": 1,
+        "character": "Tyrion Lannister",
+        "credit_id": "5256c8b219c2956ff6047cd8",
+        "order": 0
+      }
+    ],
+    "crew": [
+      {
+        "adult": false,
+        "gender": 2,
+        "id": 9813,
+        "known_for_department": "Writing",
+        "name": "David Benioff",
+        "original_name": "David Benioff",
+        "popularity": 4.123,
+        "profile_path": "/xvNN5huL0X8yJ7h3IZfGG4O2zBD.jpg",
+        "credit_id": "5256c8c219c2956ff604858c",
+        "department": "Production",
+        "job": "Executive Producer"
+      }
+    ]
+  },
+  "content_ratings": {
+    "results": [
+      {
+        "descriptors": [],
+        "iso_3166_1": "US",
+        "rating": "TV-MA"
+      },
+      {
+        "iso_3166_1": "GB",
+        "rating": "18"
+      }
+    ]
+  },
+  "watch/providers": {
+    "results": {
+      "US": {
+        "link": "https://www.themoviedb.org/tv/1399/watch?locale=US",
+        "flatrate": [
+          {
+            "display_priority": 1,
+            "logo_path": "/Ajqyt5aNxNGjmF6uR6Lswlg2HaQ.jpg",
+            "provider_id": 384,
+            "provider_name": "HBO Max"
+          }
+        ]
+      },
+      "GB": {
+        "link": "https://www.themoviedb.org/tv/1399-game-of-thrones/watch?locale=GB",
+        "flatrate": [
+          {
+            "provider_id": 29,
+            "provider_name": "Sky Go",
+            "display_priority": 3
+          },
+          {
+            "provider_id": 39,
+            "provider_name": "Now TV",
+            "display_priority": 5
+          }
+        ],
+        "buy": [
+          {
+            "provider_id": 2,
+            "provider_name": "Apple TV",
+            "display_priority": 4
+          }
+        ]
+      }
+    }
+  }
+}

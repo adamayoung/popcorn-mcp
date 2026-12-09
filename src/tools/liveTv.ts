@@ -1,0 +1,470 @@
+import { z } from 'zod';
+import { isoDate, londonMidnight, nextDate, parseDay, parseWhen } from '../epg/clock.js';
+import { genreFilter } from '../epg/genres.js';
+import { normalise, type Programme } from '../epg/slim.js';
+import { isLiveTvSource } from '../epg/store.js';
+import { type Airing, EpgError } from '../epg/types.js';
+import type { EpgView, Region, RegionChannel } from '../epg/view.js';
+import { compact } from '../epg/view.js';
+import type { ToolContext } from '../mcp/context.js';
+import { londonIso } from '../time.js';
+import { jsonResult, READ_ONLY, runTool } from './result.js';
+import { mediaTypeInput, tvRegionInput } from './shared.js';
+import type { ToolModule } from './types.js';
+
+const HOUR = 3_600_000;
+const DAY_SECONDS = 86_400;
+
+const channelTypeInput = z
+  .enum(['tv', 'radio'])
+  .default('tv')
+  .describe('tv (the default) or radio. Radio numbers look like "0101".');
+
+/** The full EPG store, or "unavailable" when the server runs without one. */
+async function storeView(context: ToolContext): Promise<EpgView> {
+  if (!isLiveTvSource(context.epg)) {
+    throw new EpgError('unavailable', 'Live TV data is unavailable');
+  }
+  return context.epg.view();
+}
+
+/** The EPG and the region asked for (or the server's default region). */
+async function liveView(
+  context: ToolContext,
+  tvRegion: string | undefined,
+): Promise<{ view: EpgView; region: Region }> {
+  const view = await storeView(context);
+  const fallback = isLiveTvSource(context.epg) ? context.epg.defaultTvRegion : '';
+  return { view, region: view.region(tvRegion ?? fallback) };
+}
+
+/** "The guide covers Wed 9 Dec to Tue 15 Dec": the error for a time outside the data. */
+function coverage(view: EpgView): { from: number; to: number; text: string } {
+  const first = view.dates[0] ?? '';
+  const last = view.dates[view.dates.length - 1] ?? '';
+  return {
+    from: londonMidnight(first),
+    to: londonMidnight(nextDate(last)),
+    text: `The TV guide covers ${isoDate(first)} to ${isoDate(last)} (UK time).`,
+  };
+}
+
+/** Shared tail of every live-TV result. */
+function freshness(view: EpgView): { asOf: string; stale?: true; note?: string } {
+  return view.stale
+    ? {
+        asOf: view.asOf,
+        stale: true,
+        note: 'The TV guide could not be refreshed; this is the last copy loaded.',
+      }
+    : { asOf: view.asOf };
+}
+
+function pageOf<T>(items: T[], limit: number, page: number) {
+  const totalPages = Math.max(1, Math.ceil(items.length / limit));
+  return {
+    items: items.slice((page - 1) * limit, page * limit),
+    page,
+    totalPages,
+    total: items.length,
+  };
+}
+
+function isFilm(p: Programme): boolean {
+  return p.tmdb?.type === 'movie';
+}
+
+function isEpisode(p: Programme): boolean {
+  return p.tmdb?.type === 'tv' || p.episode !== undefined;
+}
+
+/** Whole words of `query` start the title, or a title Sky cut short starts the query. */
+function titleMatches(programme: Programme, query: string): boolean {
+  const title = normalise(programme.title);
+  if (title === query || title.startsWith(`${query} `)) return true;
+  return programme.truncated === true && title.length >= 4 && query.startsWith(title);
+}
+
+export const liveTvTools: ToolModule = {
+  name: 'liveTv',
+  register(server, context) {
+    server.registerTool(
+      'whats_on',
+      {
+        title: "What's on TV",
+        description:
+          "What's on UK TV now or at a time, from the Sky guide (next 7 days, UK time). Use for " +
+          '"what\'s on TV tonight?", "what\'s on at 9?", "any films on this evening?", ' +
+          '"what\'s on BBC One now?". Without `until`: what is airing at `at` on each channel, ' +
+          'with what is next. With `until`: everything starting in that window, soonest first ' +
+          '(e.g. at "18:00", until "23:59", kind "film" for films this evening). For one ' +
+          "channel's whole day use channel_schedule; for when one title is on use find_on_tv.",
+        inputSchema: {
+          at: z
+            .string()
+            .max(40)
+            .optional()
+            .describe(
+              'When: "now" (the default), a UK clock time today ("21:00", "9pm"), or an ISO ' +
+                'date-time ("2026-12-12T20:00", UK time without an offset).',
+            ),
+          until: z
+            .string()
+            .max(40)
+            .optional()
+            .describe(
+              'End of a window (same formats; a clock time earlier than `at` is the next day). ' +
+                'At most 24 hours after `at`.',
+            ),
+          channels: z
+            .array(z.string().min(1).max(64))
+            .max(20)
+            .optional()
+            .describe('Only these channels, by name ("BBC One", "Film4") or number ("101").'),
+          tv_region: tvRegionInput,
+          genres: z
+            .array(z.union([z.string().min(1).max(40), z.number().int().positive()]))
+            .max(5)
+            .optional()
+            .describe(
+              'Only programmes with any of these TMDb genres, by name ("Comedy", "Science ' +
+                'Fiction") or id. Movie and TV genre names both work.',
+            ),
+          kind: z
+            .enum(['any', 'film', 'episode'])
+            .default('any')
+            .describe('film: only films; episode: only episodes of series; any (the default).'),
+          type: channelTypeInput,
+          details: z
+            .boolean()
+            .default(false)
+            .describe("true: include each programme's description (bigger results)."),
+          limit: z
+            .number()
+            .int()
+            .min(1)
+            .max(100)
+            .default(25)
+            .describe('Airings per page (default 25).'),
+          page: z.number().int().min(1).max(50).default(1).describe('Results page, from 1.'),
+        },
+        annotations: READ_ONLY,
+      },
+      (input) =>
+        runTool(context, 'whats_on', async () => {
+          const { view, region } = await liveView(context, input.tv_region);
+          const now = context.now();
+          const at = parseWhen(input.at ?? 'now', now);
+          if (at === undefined) {
+            throw new EpgError(
+              'invalid',
+              '`at` must be "now", a clock time such as "21:00" or "9pm", or an ISO date-time.',
+            );
+          }
+          const range = coverage(view);
+          if (at < range.from || at >= range.to) throw new EpgError('invalid', range.text);
+
+          let until: number | undefined;
+          if (input.until !== undefined) {
+            until = parseWhen(input.until, at);
+            if (until !== undefined && until <= at) until = parseWhen(input.until, at + 24 * HOUR);
+            if (until === undefined || until <= at || until - at > 24 * HOUR) {
+              throw new EpgError(
+                'invalid',
+                '`until` must be a time after `at` and at most 24 hours later, such as "23:59".',
+              );
+            }
+          }
+
+          const channels: RegionChannel[] =
+            input.channels === undefined
+              ? view.channels(region).filter((c) => c.type === input.type)
+              : [
+                  ...new Map(
+                    input.channels.map((c) => view.channel(region, c)).map((c) => [c.sid, c]),
+                  ).values(),
+                ];
+          const inGenres = input.genres === undefined ? () => true : genreFilter(input.genres);
+          const wanted = (p: Programme) =>
+            (input.kind === 'any' || (input.kind === 'film' ? isFilm(p) : isEpisode(p))) &&
+            inGenres(p.genres);
+
+          const atSeconds = Math.floor(at / 1000);
+          type Row = Airing & { next?: { title: string; start: string } };
+          const rows: Row[] = [];
+          if (until === undefined) {
+            for (const channel of channels) {
+              const { now: current, next } = view.onAt(channel.sid, atSeconds);
+              if (current === undefined || !wanted(current)) continue;
+              rows.push({
+                ...view.airing(current, channel, input.details),
+                ...(next === undefined
+                  ? {}
+                  : { next: { title: next.title, start: londonIso(next.start * 1000) } }),
+              });
+            }
+          } else {
+            const untilSeconds = Math.floor(until / 1000);
+            const found: { programme: Programme; channel: RegionChannel }[] = [];
+            for (const channel of channels) {
+              for (const programme of view.schedule(channel.sid)) {
+                if (
+                  programme.start >= atSeconds &&
+                  programme.start < untilSeconds &&
+                  wanted(programme)
+                ) {
+                  found.push({ programme, channel });
+                }
+              }
+            }
+            found.sort(
+              (a, b) =>
+                a.programme.start - b.programme.start ||
+                channels.indexOf(a.channel) - channels.indexOf(b.channel),
+            );
+            rows.push(
+              ...found.map(({ programme, channel }) =>
+                view.airing(programme, channel, input.details),
+              ),
+            );
+          }
+
+          const paged = pageOf(rows, input.limit, input.page);
+          return jsonResult(
+            {
+              at: londonIso(at),
+              ...(until === undefined ? {} : { until: londonIso(until) }),
+              region: region.name,
+              airings: paged.items,
+              page: paged.page,
+              totalPages: paged.totalPages,
+              total: paged.total,
+              ...freshness(view),
+            },
+            { count: paged.items.length, total: paged.total, window: until !== undefined },
+          );
+        }),
+    );
+
+    server.registerTool(
+      'channel_schedule',
+      {
+        title: 'Channel schedule',
+        description:
+          "One channel's TV guide for a day (UK time), from the Sky guide. Use for \"what's on " +
+          'BBC Two tonight?", "Film4 schedule tomorrow". Channels go by name ("BBC One", ' +
+          '"Channel 4") or number ("101"); use list_channels to see them. For every channel at ' +
+          'once use whats_on.',
+        inputSchema: {
+          channel: z
+            .string()
+            .min(1)
+            .max(64)
+            .describe('Channel name ("BBC One", "Film4") or number ("101", radio "0101").'),
+          date: z
+            .string()
+            .max(20)
+            .optional()
+            .describe(
+              'Day: "today" (the default), "tomorrow", a weekday ("friday"), or yyyy-MM-dd.',
+            ),
+          tv_region: tvRegionInput,
+          details: z
+            .boolean()
+            .default(false)
+            .describe("true: include each programme's description (bigger results)."),
+        },
+        annotations: READ_ONLY,
+      },
+      (input) =>
+        runTool(context, 'channel_schedule', async () => {
+          const { view, region } = await liveView(context, input.tv_region);
+          const channel = view.channel(region, input.channel);
+          const date = parseDay(input.date ?? 'today', context.now());
+          if (date === undefined) {
+            throw new EpgError(
+              'invalid',
+              '`date` must be "today", "tomorrow", a weekday or yyyy-MM-dd.',
+            );
+          }
+          if (!view.dates.includes(date)) throw new EpgError('invalid', coverage(view).text);
+          const from = londonMidnight(date) / 1000;
+          const to = londonMidnight(nextDate(date)) / 1000;
+          const airings = view
+            .schedule(channel.sid)
+            .filter((p) => p.start < to && p.end > from)
+            .map((p) => view.airing(p, channel, input.details));
+          return jsonResult(
+            {
+              channel: channel.name,
+              channelNumber: channel.number,
+              region: region.name,
+              date: isoDate(date),
+              airings,
+              ...freshness(view),
+            },
+            { count: airings.length },
+          );
+        }),
+    );
+
+    server.registerTool(
+      'find_on_tv',
+      {
+        title: 'Find on TV',
+        description:
+          'When a film or series is on UK live TV in the next 7 days (Sky guide, UK time). Use ' +
+          'for "is Paddington on TV this week?", "when is EastEnders on?". Prefer tmdb_id + ' +
+          'type (from search) for an exact match; query matches guide titles, which Sky ' +
+          'sometimes shortens. For streaming, use where_to_watch.',
+        inputSchema: {
+          tmdb_id: z
+            .number()
+            .int()
+            .positive()
+            .max(100_000_000)
+            .optional()
+            .describe('The TMDb id, from search. Matches airings the guide linked to TMDb.'),
+          type: mediaTypeInput.optional(),
+          query: z
+            .string()
+            .min(1)
+            .max(100)
+            .optional()
+            .describe('A title to match in the guide, when there is no TMDb id.'),
+          days: z
+            .number()
+            .int()
+            .min(1)
+            .max(7)
+            .default(7)
+            .describe('How many days ahead to look (1 to 7, default 7).'),
+          tv_region: tvRegionInput,
+          limit: z
+            .number()
+            .int()
+            .min(1)
+            .max(50)
+            .default(20)
+            .describe('Most airings to return (default 20).'),
+        },
+        annotations: READ_ONLY,
+      },
+      (input) =>
+        runTool(context, 'find_on_tv', async () => {
+          if (input.tmdb_id === undefined && input.query === undefined) {
+            throw new EpgError('invalid', 'Give tmdb_id (with type) or query.');
+          }
+          const { view, region } = await liveView(context, input.tv_region);
+          const from = Math.floor(context.now() / 1000);
+          const to = from + input.days * DAY_SECONDS;
+
+          let programmes: Iterable<Programme>;
+          let matchedBy: 'tmdb_id' | 'title';
+          if (input.tmdb_id !== undefined) {
+            const id = input.tmdb_id;
+            matchedBy = 'tmdb_id';
+            programmes =
+              input.type === undefined
+                ? [...view.byTmdb('movie', id), ...view.byTmdb('tv', id)]
+                : view.byTmdb(input.type, id);
+          } else {
+            matchedBy = 'title';
+            const query = normalise(input.query ?? '');
+            if (query === '') throw new EpgError('invalid', '`query` needs letters or digits.');
+            programmes = [...view.all()].filter((p) => titleMatches(p, query));
+          }
+          const found = view.tvAirings(region, programmes, from, to);
+          const airings = found
+            .slice(0, input.limit)
+            .map((f) => view.airing(f.programme, f.channel));
+          return jsonResult(
+            {
+              matchedBy,
+              region: region.name,
+              airings,
+              total: found.length,
+              ...freshness(view),
+            },
+            { count: airings.length, total: found.length, matchedBy },
+          );
+        }),
+    );
+
+    server.registerTool(
+      'list_channels',
+      {
+        title: 'List TV channels',
+        description:
+          'Sky channels and their numbers in a TV region, or (regions: true) the regions ' +
+          'themselves. Sky names are short and regional ("BBC One EMidHD", "SkySp PL HD"), so ' +
+          "use this to find a channel's exact name or number. Other live-TV tools already " +
+          'accept loose names such as "BBC One".',
+        inputSchema: {
+          tv_region: tvRegionInput,
+          type: channelTypeInput,
+          query: z
+            .string()
+            .min(1)
+            .max(64)
+            .optional()
+            .describe('Only channels whose name contains this ("sky sports", "film").'),
+          regions: z
+            .boolean()
+            .default(false)
+            .describe('true: list the TV regions (names and bouquet:subBouquet ids) instead.'),
+          limit: z
+            .number()
+            .int()
+            .min(1)
+            .max(400)
+            .default(100)
+            .describe('Channels per page (default 100).'),
+          page: z.number().int().min(1).max(20).default(1).describe('Results page, from 1.'),
+        },
+        annotations: READ_ONLY,
+      },
+      (input) =>
+        runTool(context, 'list_channels', async () => {
+          if (input.regions) {
+            const view = await storeView(context);
+            const regions = view.regions().map((r) => ({
+              name: r.name,
+              id: r.key,
+              ...(r.nation === undefined ? {} : { nation: r.nation }),
+            }));
+            return jsonResult(
+              {
+                regions,
+                note:
+                  'Pass a name or id as tv_region. Regions without a name (bouquets 4105, ' +
+                  '4109, 4110) cover Scotland, Wales and Northern Ireland; their ids work but ' +
+                  'the guide does not say which is which.',
+                ...freshness(view),
+              },
+              { count: regions.length },
+            );
+          }
+          const { view, region } = await liveView(context, input.tv_region);
+          const query = input.query === undefined ? undefined : compact(input.query);
+          const channels = view
+            .channels(region)
+            .filter((c) => c.type === input.type)
+            .filter((c) => query === undefined || compact(c.name).includes(query))
+            .map((c) => ({ number: c.number, name: c.name, ...(c.hd ? { hd: true } : {}) }));
+          const paged = pageOf(channels, input.limit, input.page);
+          return jsonResult(
+            {
+              region: region.name,
+              channels: paged.items,
+              page: paged.page,
+              totalPages: paged.totalPages,
+              total: paged.total,
+              ...freshness(view),
+            },
+            { count: paged.items.length, total: paged.total },
+          );
+        }),
+    );
+  },
+};

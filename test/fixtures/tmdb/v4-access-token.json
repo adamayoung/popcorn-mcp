@@ -1,0 +1,7 @@
+{
+  "account_id": "4bc8892a017a3c0f92000002",
+  "access_token": "eyJhbGciOiJIUzI1NiJ9.eyJuYmYiOjE1ODY0NzQxMzAsInN1YiI6IjRiYzg4OTJhMDE3YTNjMGY5MjAwMDAwMiIsImp0aSI6IjE4MTEwODUiLCJhdWQiOiJhMWIyYzNkNGU1ZjYiLCJzY29wZXMiOlsiYXBpX3JlYWQiLCJhcGlfd3JpdGUiXSwidmVyc2lvbiI6MX0.user-access-token-signature",
+  "success": true,
+  "status_code": 1,
+  "status_message": "Success."
+}
