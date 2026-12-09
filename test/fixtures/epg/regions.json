@@ -1,0 +1,676 @@
+{
+  "regions": [
+    {
+      "bouquet": 4101,
+      "isHD": true,
+      "name": "London",
+      "nation": "England",
+      "subBouquet": 1
+    },
+    {
+      "bouquet": 4097,
+      "isHD": false,
+      "name": "London",
+      "nation": "England",
+      "subBouquet": 1
+    },
+    {
+      "bouquet": 4101,
+      "isHD": true,
+      "name": "Essex",
+      "nation": "England",
+      "subBouquet": 2
+    },
+    {
+      "bouquet": 4097,
+      "isHD": false,
+      "name": "Essex",
+      "nation": "England",
+      "subBouquet": 2
+    },
+    {
+      "bouquet": 4101,
+      "isHD": true,
+      "name": "Central Midlands",
+      "nation": "England",
+      "subBouquet": 3
+    },
+    {
+      "bouquet": 4097,
+      "isHD": false,
+      "name": "Central Midlands",
+      "nation": "England",
+      "subBouquet": 3
+    },
+    {
+      "bouquet": 4101,
+      "isHD": true,
+      "name": "HTV West",
+      "nation": "England",
+      "subBouquet": 4
+    },
+    {
+      "bouquet": 4097,
+      "isHD": false,
+      "name": "HTV West",
+      "nation": "England",
+      "subBouquet": 4
+    },
+    {
+      "bouquet": 4101,
+      "isHD": true,
+      "name": "Meridian South",
+      "nation": "England",
+      "subBouquet": 5
+    },
+    {
+      "bouquet": 4097,
+      "isHD": false,
+      "name": "Meridian South",
+      "nation": "England",
+      "subBouquet": 5
+    },
+    {
+      "bouquet": 4101,
+      "isHD": true,
+      "name": "Westcountry",
+      "nation": "England",
+      "subBouquet": 6
+    },
+    {
+      "bouquet": 4097,
+      "isHD": false,
+      "name": "Westcountry",
+      "nation": "England",
+      "subBouquet": 6
+    },
+    {
+      "bouquet": 4101,
+      "isHD": true,
+      "name": "Granada",
+      "nation": "England",
+      "subBouquet": 7
+    },
+    {
+      "bouquet": 4097,
+      "isHD": false,
+      "name": "Granada",
+      "nation": "England",
+      "subBouquet": 7
+    },
+    {
+      "bouquet": 4101,
+      "isHD": true,
+      "name": "North West Yorkshire",
+      "nation": "England",
+      "subBouquet": 8
+    },
+    {
+      "bouquet": 4097,
+      "isHD": false,
+      "name": "North West Yorkshire",
+      "nation": "England",
+      "subBouquet": 8
+    },
+    {
+      "bouquet": 4101,
+      "isHD": true,
+      "name": "Thames Valley",
+      "nation": "England",
+      "subBouquet": 9
+    },
+    {
+      "bouquet": 4097,
+      "isHD": false,
+      "name": "Thames Valley",
+      "nation": "England",
+      "subBouquet": 9
+    },
+    {
+      "bouquet": 4101,
+      "isHD": true,
+      "name": "Meridian South East",
+      "nation": "England",
+      "subBouquet": 10
+    },
+    {
+      "bouquet": 4097,
+      "isHD": false,
+      "name": "Meridian South East",
+      "nation": "England",
+      "subBouquet": 10
+    },
+    {
+      "bouquet": 4101,
+      "isHD": true,
+      "name": "Meridian East",
+      "nation": "England",
+      "subBouquet": 11
+    },
+    {
+      "bouquet": 4097,
+      "isHD": false,
+      "name": "Meridian East",
+      "nation": "England",
+      "subBouquet": 11
+    },
+    {
+      "bouquet": 4101,
+      "isHD": true,
+      "name": "Border England",
+      "nation": "England",
+      "subBouquet": 12
+    },
+    {
+      "bouquet": 4097,
+      "isHD": false,
+      "name": "Border England",
+      "nation": "England",
+      "subBouquet": 12
+    },
+    {
+      "bouquet": 4101,
+      "isHD": true,
+      "name": "Tyne",
+      "nation": "England",
+      "subBouquet": 13
+    },
+    {
+      "bouquet": 4097,
+      "isHD": false,
+      "name": "Tyne",
+      "nation": "England",
+      "subBouquet": 13
+    },
+    {
+      "bouquet": 4101,
+      "isHD": true,
+      "name": "London / Essex",
+      "nation": "England",
+      "subBouquet": 18
+    },
+    {
+      "bouquet": 4097,
+      "isHD": false,
+      "name": "London / Essex",
+      "nation": "England",
+      "subBouquet": 18
+    },
+    {
+      "bouquet": 4101,
+      "isHD": true,
+      "name": "Atherstone",
+      "nation": "England",
+      "subBouquet": 19
+    },
+    {
+      "bouquet": 4097,
+      "isHD": false,
+      "name": "Atherstone",
+      "nation": "England",
+      "subBouquet": 19
+    },
+    {
+      "bouquet": 4101,
+      "isHD": true,
+      "name": "East Midlands",
+      "nation": "England",
+      "subBouquet": 20
+    },
+    {
+      "bouquet": 4097,
+      "isHD": false,
+      "name": "East Midlands",
+      "nation": "England",
+      "subBouquet": 20
+    },
+    {
+      "bouquet": 4101,
+      "isHD": true,
+      "name": "Norfolk",
+      "nation": "England",
+      "subBouquet": 21
+    },
+    {
+      "bouquet": 4097,
+      "isHD": false,
+      "name": "Norfolk",
+      "nation": "England",
+      "subBouquet": 21
+    },
+    {
+      "bouquet": 4101,
+      "isHD": true,
+      "name": "Gloucester",
+      "nation": "England",
+      "subBouquet": 24
+    },
+    {
+      "bouquet": 4097,
+      "isHD": false,
+      "name": "Gloucester",
+      "nation": "England",
+      "subBouquet": 24
+    },
+    {
+      "bouquet": 4101,
+      "isHD": true,
+      "name": "West Anglia",
+      "nation": "England",
+      "subBouquet": 25
+    },
+    {
+      "bouquet": 4097,
+      "isHD": false,
+      "name": "West Anglia",
+      "nation": "England",
+      "subBouquet": 25
+    },
+    {
+      "bouquet": 4101,
+      "isHD": true,
+      "name": "North Yorkshire",
+      "nation": "England",
+      "subBouquet": 26
+    },
+    {
+      "bouquet": 4097,
+      "isHD": false,
+      "name": "North Yorkshire",
+      "nation": "England",
+      "subBouquet": 26
+    },
+    {
+      "bouquet": 4101,
+      "isHD": true,
+      "name": "Tring",
+      "nation": "England",
+      "subBouquet": 27
+    },
+    {
+      "bouquet": 4097,
+      "isHD": false,
+      "name": "Tring",
+      "nation": "England",
+      "subBouquet": 27
+    },
+    {
+      "bouquet": 4101,
+      "isHD": true,
+      "name": "South Lakeland",
+      "nation": "England",
+      "subBouquet": 28
+    },
+    {
+      "bouquet": 4097,
+      "isHD": false,
+      "name": "South Lakeland",
+      "nation": "England",
+      "subBouquet": 28
+    },
+    {
+      "bouquet": 4101,
+      "isHD": true,
+      "name": "Humber",
+      "nation": "England",
+      "subBouquet": 29
+    },
+    {
+      "bouquet": 4097,
+      "isHD": false,
+      "name": "Humber",
+      "nation": "England",
+      "subBouquet": 29
+    },
+    {
+      "bouquet": 4102,
+      "isHD": true,
+      "name": "Grampian",
+      "nation": "Scotland",
+      "subBouquet": 35
+    },
+    {
+      "bouquet": 4098,
+      "isHD": false,
+      "name": "Grampian",
+      "nation": "Scotland",
+      "subBouquet": 35
+    },
+    {
+      "bouquet": 4102,
+      "isHD": true,
+      "name": "Border Scotland",
+      "nation": "Scotland",
+      "subBouquet": 36
+    },
+    {
+      "bouquet": 4098,
+      "isHD": false,
+      "name": "Border Scotland",
+      "nation": "Scotland",
+      "subBouquet": 36
+    },
+    {
+      "bouquet": 4102,
+      "isHD": true,
+      "name": "Scottish West",
+      "nation": "Scotland",
+      "subBouquet": 37
+    },
+    {
+      "bouquet": 4098,
+      "isHD": false,
+      "name": "Scottish West",
+      "nation": "Scotland",
+      "subBouquet": 37
+    },
+    {
+      "bouquet": 4102,
+      "isHD": true,
+      "name": "Scottish East",
+      "nation": "Scotland",
+      "subBouquet": 38
+    },
+    {
+      "bouquet": 4098,
+      "isHD": false,
+      "name": "Scottish East",
+      "nation": "Scotland",
+      "subBouquet": 38
+    },
+    {
+      "bouquet": 4102,
+      "isHD": true,
+      "name": "Dundee",
+      "nation": "Scotland",
+      "subBouquet": 39
+    },
+    {
+      "bouquet": 4098,
+      "isHD": false,
+      "name": "Dundee",
+      "nation": "Scotland",
+      "subBouquet": 39
+    },
+    {
+      "bouquet": 4103,
+      "isHD": true,
+      "name": "Ridge Hill",
+      "nation": "England",
+      "subBouquet": 41
+    },
+    {
+      "bouquet": 4099,
+      "isHD": false,
+      "name": "Ridge Hill",
+      "nation": "England",
+      "subBouquet": 41
+    },
+    {
+      "bouquet": 4103,
+      "isHD": true,
+      "name": "HTV Wales",
+      "nation": "Wales",
+      "subBouquet": 43
+    },
+    {
+      "bouquet": 4099,
+      "isHD": false,
+      "name": "HTV Wales",
+      "nation": "Wales",
+      "subBouquet": 43
+    },
+    {
+      "bouquet": 4103,
+      "isHD": true,
+      "name": "Merseyside",
+      "nation": "England",
+      "subBouquet": 45
+    },
+    {
+      "bouquet": 4099,
+      "isHD": false,
+      "name": "Merseyside",
+      "nation": "England",
+      "subBouquet": 45
+    },
+    {
+      "bouquet": 4103,
+      "isHD": true,
+      "name": "Sheffield",
+      "nation": "England",
+      "subBouquet": 60
+    },
+    {
+      "bouquet": 4099,
+      "isHD": false,
+      "name": "Sheffield",
+      "nation": "England",
+      "subBouquet": 60
+    },
+    {
+      "bouquet": 4103,
+      "isHD": true,
+      "name": "Scarborough",
+      "nation": "England",
+      "subBouquet": 61
+    },
+    {
+      "bouquet": 4099,
+      "isHD": false,
+      "name": "Scarborough",
+      "nation": "England",
+      "subBouquet": 61
+    },
+    {
+      "bouquet": 4103,
+      "isHD": true,
+      "name": "North East Midlands",
+      "nation": "England",
+      "subBouquet": 62
+    },
+    {
+      "bouquet": 4099,
+      "isHD": false,
+      "name": "North East Midlands",
+      "nation": "England",
+      "subBouquet": 62
+    },
+    {
+      "bouquet": 4103,
+      "isHD": true,
+      "name": "HTV West / Thames Valley",
+      "nation": "England",
+      "subBouquet": 63
+    },
+    {
+      "bouquet": 4099,
+      "isHD": false,
+      "name": "HTV West / Thames Valley",
+      "nation": "England",
+      "subBouquet": 63
+    },
+    {
+      "bouquet": 4103,
+      "isHD": true,
+      "name": "London Kent",
+      "nation": "England",
+      "subBouquet": 64
+    },
+    {
+      "bouquet": 4099,
+      "isHD": false,
+      "name": "London Kent",
+      "nation": "England",
+      "subBouquet": 64
+    },
+    {
+      "bouquet": 4103,
+      "isHD": true,
+      "name": "Brighton",
+      "nation": "England",
+      "subBouquet": 65
+    },
+    {
+      "bouquet": 4099,
+      "isHD": false,
+      "name": "Brighton",
+      "nation": "England",
+      "subBouquet": 65
+    },
+    {
+      "bouquet": 4103,
+      "isHD": true,
+      "name": "London / Thames Valley",
+      "nation": "England",
+      "subBouquet": 66
+    },
+    {
+      "bouquet": 4099,
+      "isHD": false,
+      "name": "London / Thames Valley",
+      "nation": "England",
+      "subBouquet": 66
+    },
+    {
+      "bouquet": 4103,
+      "isHD": true,
+      "name": "West Dorset",
+      "nation": "England",
+      "subBouquet": 67
+    },
+    {
+      "bouquet": 4099,
+      "isHD": false,
+      "name": "West Dorset",
+      "nation": "England",
+      "subBouquet": 67
+    },
+    {
+      "bouquet": 4103,
+      "isHD": true,
+      "name": "Meridian North",
+      "nation": "England",
+      "subBouquet": 68
+    },
+    {
+      "bouquet": 4099,
+      "isHD": false,
+      "name": "Meridian North",
+      "nation": "England",
+      "subBouquet": 68
+    },
+    {
+      "bouquet": 4103,
+      "isHD": true,
+      "name": "Tees",
+      "nation": "England",
+      "subBouquet": 69
+    },
+    {
+      "bouquet": 4099,
+      "isHD": false,
+      "name": "Tees",
+      "nation": "England",
+      "subBouquet": 69
+    },
+    {
+      "bouquet": 4103,
+      "isHD": true,
+      "name": "Henley On Thames",
+      "nation": "England",
+      "subBouquet": 70
+    },
+    {
+      "bouquet": 4099,
+      "isHD": false,
+      "name": "Henley On Thames",
+      "nation": "England",
+      "subBouquet": 70
+    },
+    {
+      "bouquet": 4103,
+      "isHD": true,
+      "name": "Oxford",
+      "nation": "England",
+      "subBouquet": 71
+    },
+    {
+      "bouquet": 4099,
+      "isHD": false,
+      "name": "Oxford",
+      "nation": "England",
+      "subBouquet": 71
+    },
+    {
+      "bouquet": 4103,
+      "isHD": true,
+      "name": "South Yorkshire",
+      "nation": "England",
+      "subBouquet": 72
+    },
+    {
+      "bouquet": 4099,
+      "isHD": false,
+      "name": "South Yorkshire",
+      "nation": "England",
+      "subBouquet": 72
+    },
+    {
+      "bouquet": 4104,
+      "isHD": true,
+      "name": "Wales",
+      "nation": "Wales",
+      "subBouquet": 32
+    },
+    {
+      "bouquet": 4100,
+      "isHD": false,
+      "name": "Wales",
+      "nation": "Wales",
+      "subBouquet": 32
+    },
+    {
+      "bouquet": 4104,
+      "isHD": true,
+      "name": "Northern Ireland",
+      "nation": "Northern Ireland",
+      "subBouquet": 33
+    },
+    {
+      "bouquet": 4100,
+      "isHD": false,
+      "name": "Northern Ireland",
+      "nation": "Northern Ireland",
+      "subBouquet": 33
+    },
+    {
+      "bouquet": 4104,
+      "isHD": true,
+      "name": "Channel Isles",
+      "nation": "Channel Islands",
+      "subBouquet": 34
+    },
+    {
+      "bouquet": 4100,
+      "isHD": false,
+      "name": "Channel Isles",
+      "nation": "Channel Islands",
+      "subBouquet": 34
+    },
+    {
+      "bouquet": 4104,
+      "isHD": true,
+      "name": "Republic of Ireland",
+      "nation": "Ireland",
+      "subBouquet": 50
+    },
+    {
+      "bouquet": 4100,
+      "isHD": false,
+      "name": "Republic of Ireland",
+      "nation": "Ireland",
+      "subBouquet": 50
+    }
+  ]
+}

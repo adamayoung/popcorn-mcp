@@ -1,0 +1,238 @@
+{
+  "channels": [
+    {
+      "channelNumbers": [
+        {
+          "channelNumber": "1031",
+          "regions": [
+            {
+              "bouquet": 4109,
+              "subBouquet": 2
+            }
+          ]
+        }
+      ],
+      "isHD": true,
+      "logoURL": "https://epgstatic.sky.com/epgdata/1.0/newchanlogos/600/600/skychb1098.png",
+      "name": "BBC One NI HD",
+      "sid": "1098",
+      "type": "tv"
+    },
+    {
+      "channelNumbers": [
+        {
+          "channelNumber": "103",
+          "regions": [
+            {
+              "bouquet": 4097,
+              "subBouquet": 20
+            },
+            {
+              "bouquet": 4101,
+              "subBouquet": 20
+            }
+          ]
+        },
+        {
+          "channelNumber": "1316",
+          "regions": [
+            {
+              "bouquet": 4109,
+              "subBouquet": 2
+            }
+          ]
+        }
+      ],
+      "isHD": true,
+      "logoURL": "https://epgstatic.sky.com/epgdata/1.0/newchanlogos/600/600/skychb1219.png",
+      "name": "ITV1 HD",
+      "sid": "1219",
+      "type": "tv"
+    },
+    {
+      "channelNumbers": [
+        {
+          "channelNumber": "102",
+          "regions": [
+            {
+              "bouquet": 4097,
+              "subBouquet": 1
+            },
+            {
+              "bouquet": 4097,
+              "subBouquet": 20
+            },
+            {
+              "bouquet": 4101,
+              "subBouquet": 1
+            },
+            {
+              "bouquet": 4101,
+              "subBouquet": 20
+            },
+            {
+              "bouquet": 4109,
+              "subBouquet": 2
+            }
+          ]
+        }
+      ],
+      "isHD": true,
+      "logoURL": "https://epgstatic.sky.com/epgdata/1.0/newchanlogos/600/600/skychb2075.png",
+      "name": "BBC Two HD",
+      "sid": "2075",
+      "type": "tv"
+    },
+    {
+      "channelNumbers": [
+        {
+          "channelNumber": "0101",
+          "regions": [
+            {
+              "bouquet": 4097,
+              "subBouquet": 1
+            },
+            {
+              "bouquet": 4097,
+              "subBouquet": 20
+            },
+            {
+              "bouquet": 4101,
+              "subBouquet": 1
+            },
+            {
+              "bouquet": 4101,
+              "subBouquet": 20
+            },
+            {
+              "bouquet": 4109,
+              "subBouquet": 2
+            }
+          ]
+        }
+      ],
+      "isHD": false,
+      "logoURL": "https://epgstatic.sky.com/epgdata/1.0/newchanlogos/600/600/skychb2111.png",
+      "name": "BBC R1",
+      "sid": "2111",
+      "type": "radio"
+    },
+    {
+      "channelNumbers": [
+        {
+          "channelNumber": "101",
+          "regions": [
+            {
+              "bouquet": 4097,
+              "subBouquet": 1
+            },
+            {
+              "bouquet": 4101,
+              "subBouquet": 1
+            },
+            {
+              "bouquet": 4109,
+              "subBouquet": 2
+            }
+          ]
+        },
+        {
+          "channelNumber": "951",
+          "regions": [
+            {
+              "bouquet": 4097,
+              "subBouquet": 20
+            },
+            {
+              "bouquet": 4101,
+              "subBouquet": 20
+            }
+          ]
+        }
+      ],
+      "isHD": true,
+      "logoURL": "https://epgstatic.sky.com/epgdata/1.0/newchanlogos/600/600/skychb3000.png",
+      "name": "BBC One Lon HD",
+      "sid": "3000",
+      "type": "tv"
+    },
+    {
+      "channelNumbers": [
+        {
+          "channelNumber": "101",
+          "regions": [
+            {
+              "bouquet": 4097,
+              "subBouquet": 20
+            },
+            {
+              "bouquet": 4101,
+              "subBouquet": 20
+            }
+          ]
+        },
+        {
+          "channelNumber": "957",
+          "regions": [
+            {
+              "bouquet": 4097,
+              "subBouquet": 1
+            },
+            {
+              "bouquet": 4101,
+              "subBouquet": 1
+            },
+            {
+              "bouquet": 4109,
+              "subBouquet": 2
+            }
+          ]
+        }
+      ],
+      "isHD": true,
+      "logoURL": "https://epgstatic.sky.com/epgdata/1.0/newchanlogos/600/600/skychb3005.png",
+      "name": "BBC One EMidHD",
+      "sid": "3005",
+      "type": "tv"
+    },
+    {
+      "channelNumbers": [
+        {
+          "channelNumber": "313",
+          "regions": [
+            {
+              "bouquet": 4101,
+              "subBouquet": 1
+            },
+            {
+              "bouquet": 4101,
+              "subBouquet": 20
+            },
+            {
+              "bouquet": 4109,
+              "subBouquet": 2
+            }
+          ]
+        },
+        {
+          "channelNumber": "855",
+          "regions": [
+            {
+              "bouquet": 4097,
+              "subBouquet": 1
+            },
+            {
+              "bouquet": 4097,
+              "subBouquet": 20
+            }
+          ]
+        }
+      ],
+      "isHD": true,
+      "logoURL": "https://epgstatic.sky.com/epgdata/1.0/newchanlogos/600/600/skychb4044.png",
+      "name": "Film4 HD",
+      "sid": "4044",
+      "type": "tv"
+    }
+  ]
+}
