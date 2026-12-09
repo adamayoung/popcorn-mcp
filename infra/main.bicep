@@ -1,4 +1,4 @@
-// Everything tado-mcp runs on, in its own resource group, except the App Service plan:
+// Everything popcorn-mcp runs on, in its own resource group, except the App Service plan:
 // the web app joins an EXISTING Linux plan (planId), which may live in another resource group.
 //
 // Deployed by infra/setup.sh from a machine signed in as an Owner, not by CI. CI's identity
@@ -16,20 +16,20 @@ param location string = resourceGroup().location
 param planId string
 
 @description('Globally unique web app name; becomes <name>.azurewebsites.net.')
-param appName string = 'tado-mcp-${uniqueString(resourceGroup().id)}'
+param appName string = 'popcorn-mcp-${uniqueString(resourceGroup().id)}'
 
 @description('Container image. infra/setup.sh passes the one already running so a re-run doesn\'t roll back a CI deploy.')
-param image string = 'ghcr.io/<owner>/tado-mcp:latest'
+param image string = 'ghcr.io/<owner>/popcorn-mcp:latest'
 
-@description('Custom domain clients use, e.g. tado.example.com. Always accepted as a Host; becomes the public URL once bound.')
+@description('Custom domain clients use, e.g. popcorn.example.com. Always accepted as a Host; becomes the public URL once bound.')
 param customDomain string = ''
 
 @description('True once infra/custom-domain.sh has bound customDomain with a certificate. Switches PUBLIC_URL and the uptime test to it.')
 param customDomainBound bool = false
 
-@description('Comma-separated tado account emails allowed to sign in, e.g. you@example.com. Empty allows any account.')
-@secure() // keeps emails out of the deployment history
-param allowedUsers string = ''
+@description('Comma-separated TMDb v4 account ids (24 hex characters) allowed to sign in. Required: the app refuses to start without one. The sign-in page shows a refused account its id.')
+@secure() // keeps account ids out of the deployment history
+param allowedUsers string
 
 @description('Extra exact https redirect URIs OAuth clients may register, comma-separated (Claude and loopback are built in).')
 param oauthRedirectUris string = ''
@@ -38,14 +38,14 @@ param oauthRedirectUris string = ''
 @secure() // keeps the address out of the deployment history
 param alertEmail string = ''
 
-@description('Object ID of the person running setup: gets Key Vault Secrets Officer to write and rotate the token key and sign-in passphrase.')
+@description('Object ID of the person running setup: gets Key Vault Secrets Officer to write and rotate the token key and the TMDb read token.')
 param deployerObjectId string
 
 @description('Object ID of the GitHub Actions service principal (app registration). Gets Website Contributor on the web app only. Empty skips it.')
 param githubPrincipalId string = ''
 
 @description('Key Vault name (3-24 chars, globally unique).')
-param keyVaultName string = 'kv-tadomcp-${take(uniqueString(resourceGroup().id), 10)}'
+param keyVaultName string = 'kv-popcorn-${take(uniqueString(resourceGroup().id), 10)}'
 
 @description('Seconds between availability checks from each location. Each check is billed.')
 @allowed([
@@ -64,7 +64,7 @@ param logRetentionDays int = 30
 param logDailyCapGb string = '0.15'
 
 var tokenSecretName = 'oauth-token-key'
-var passphraseSecretName = 'signin-passphrase'
+var tmdbSecretName = 'tmdb-access-token'
 
 // Built-in role definition IDs.
 var roles = {
@@ -82,8 +82,8 @@ resource appIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-3
 }
 
 // Holds two secrets: "oauth-token-key", 32 random bytes that encrypt OAuth tokens, and
-// "signin-passphrase", asked for on the sign-in page. setup.sh writes both straight into the
-// vault, so they never touch GitHub, CI or app settings.
+// "tmdb-access-token", the TMDb API Read Access Token every TMDb call uses. setup.sh writes both
+// straight into the vault, so they never touch GitHub, CI or app settings.
 resource vault 'Microsoft.KeyVault/vaults@2023-07-01' = {
   name: keyVaultName
   location: location
@@ -141,7 +141,8 @@ resource app 'Microsoft.Web/sites@2024-04-01' = {
       // A public image, so App Service pulls it without registry credentials.
       linuxFxVersion: 'DOCKER|${image}'
       alwaysOn: true
-      // One instance: the refresh de-duplication and quota tracking live in memory.
+      // One instance: the EPG store, the TMDb cache, rate limits and refresh replay records
+      // all live in memory.
       numberOfWorkers: 1
       healthCheckPath: '/healthz'
       http20Enabled: true
@@ -173,7 +174,7 @@ resource appSettings 'Microsoft.Web/sites/config@2024-04-01' = {
     // The OAuth issuer and MCP URL clients see.
     PUBLIC_URL: 'https://${publicHost}'
     OAUTH_TOKEN_KEY: '@Microsoft.KeyVault(VaultName=${vault.name};SecretName=${tokenSecretName})'
-    SIGNIN_PASSPHRASE: '@Microsoft.KeyVault(VaultName=${vault.name};SecretName=${passphraseSecretName})'
+    TMDB_ACCESS_TOKEN: '@Microsoft.KeyVault(VaultName=${vault.name};SecretName=${tmdbSecretName})'
     OAUTH_REDIRECT_URIS: oauthRedirectUris
     ALLOWED_USERS: allowedUsers
     AUTH_FAILURE_LIMIT: '10'
@@ -279,7 +280,7 @@ resource uptime 'Microsoft.Insights/webtests@2022-06-15' = {
   }
   properties: {
     SyntheticMonitorId: '${appName}-uptime'
-    Name: 'tado MCP health'
+    Name: 'Popcorn MCP health'
     Kind: 'standard'
     Enabled: true
     Frequency: availabilityTestFrequency
@@ -308,7 +309,7 @@ resource alertGroup 'Microsoft.Insights/actionGroups@2023-01-01' = if (!empty(al
   name: '${appName}-alerts'
   location: 'global'
   properties: {
-    groupShortName: 'tadomcp'
+    groupShortName: 'popcornmcp'
     enabled: true
     emailReceivers: [
       {
@@ -324,7 +325,7 @@ resource downAlert 'Microsoft.Insights/metricAlerts@2018-03-01' = if (!empty(ale
   name: '${appName}-down'
   location: 'global'
   properties: {
-    description: 'The tado MCP server health check failed from 2 or more regions.'
+    description: 'The Popcorn MCP server health check failed from 2 or more regions.'
     severity: 1
     enabled: true
     scopes: [
