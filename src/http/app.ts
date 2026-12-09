@@ -54,9 +54,6 @@ export function createApp(config: Config, deps: AppDependencies): Express {
       defaultTvRegion: config.defaults.tvRegion,
       now,
     });
-  // INTERIM: passphrase sign-ins carry PASSPHRASE_ACCOUNT until TMDb v4 approval replaces them.
-  const allowed = allowList(config.allowedUsers);
-  const isAllowed = (accountId: string) => accountId === PASSPHRASE_ACCOUNT || allowed(accountId);
   const isAllowed = allowList(config.allowedUsers);
   const limiter =
     deps.limiter ??
