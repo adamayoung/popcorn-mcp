@@ -8,8 +8,6 @@ import { connect } from './tools/harness.js';
  */
 const NOT_YET_BUILT = new Set([
   'search',
-  'title_details',
-  'where_to_watch',
   'browse_provider',
   'trending',
   'recommendations',

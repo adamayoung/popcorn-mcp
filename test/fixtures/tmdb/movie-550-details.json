@@ -1,0 +1,142 @@
+{
+  "id": 550,
+  "title": "Fight Club",
+  "release_date": "1999-10-12",
+  "overview": "A ticking-time-bomb insomniac.",
+  "tagline": "How much can you know about yourself if you've never been in a fight?",
+  "vote_average": 7.8,
+  "vote_count": 3439,
+  "poster_path": null,
+  "genres": [
+    {
+      "id": 18,
+      "name": "Drama"
+    }
+  ],
+  "runtime": 139,
+  "status": "Released",
+  "credits": {
+    "cast": [
+      {
+        "adult": false,
+        "gender": 2,
+        "id": 819,
+        "known_for_department": "Acting",
+        "name": "Edward Norton",
+        "original_name": "Edward Norton",
+        "popularity": 7.861,
+        "profile_path": "/5XBzD5WuTyVQZeS4nbcA3Yoimg.jpg",
+        "cast_id": 4,
+        "character": "The Narrator",
+        "credit_id": "52fe4250c3a36847f80149f3",
+        "order": 0
+      },
+      {
+        "id": 287,
+        "name": "Brad Pitt",
+        "character": "Tyler Durden"
+      },
+      {
+        "id": 1283,
+        "name": "Helena Bonham Carter",
+        "character": "Marla Singer"
+      }
+    ],
+    "crew": [
+      {
+        "adult": false,
+        "gender": 2,
+        "id": 7467,
+        "known_for_department": "Directing",
+        "name": "David Fincher",
+        "original_name": "David Fincher",
+        "popularity": 9.654,
+        "profile_path": "/dcBHejOsKvzVZVozWJAPaYKrk8S.jpg",
+        "credit_id": "52fe4250c3a36847f80149e9",
+        "department": "Directing",
+        "job": "Director"
+      }
+    ]
+  },
+  "release_dates": {
+    "results": [
+      {
+        "iso_3166_1": "US",
+        "release_dates": [
+          {
+            "certification": "R",
+            "descriptors": [],
+            "iso_639_1": "",
+            "release_date": "1999-10-15T00:00:00.000Z",
+            "type": 3,
+            "note": "Wide release"
+          }
+        ]
+      },
+      {
+        "iso_3166_1": "GB",
+        "release_dates": [
+          {
+            "certification": "",
+            "type": 1
+          },
+          {
+            "certification": "18",
+            "type": 3
+          }
+        ]
+      }
+    ]
+  },
+  "watch/providers": {
+    "results": {
+      "US": {
+        "link": "https://www.themoviedb.org/movie/550/watch?locale=US",
+        "flatrate": [
+          {
+            "display_priority": 1,
+            "logo_path": "/pbpMk2JmcoNnQwN5JGpXngfoWtp.jpg",
+            "provider_id": 8,
+            "provider_name": "Netflix"
+          }
+        ]
+      },
+      "GB": {
+        "link": "https://www.themoviedb.org/movie/550-fight-club/watch?locale=GB",
+        "flatrate": [
+          {
+            "provider_id": 9,
+            "provider_name": "Amazon Prime Video",
+            "display_priority": 2
+          },
+          {
+            "provider_id": 8,
+            "provider_name": "Netflix",
+            "display_priority": 0
+          }
+        ],
+        "ads": [
+          {
+            "provider_id": 2100,
+            "provider_name": "Amazon Prime Video with Ads",
+            "display_priority": 30
+          }
+        ],
+        "rent": [
+          {
+            "provider_id": 2,
+            "provider_name": "Apple TV",
+            "display_priority": 4
+          }
+        ],
+        "buy": [
+          {
+            "provider_id": 2,
+            "provider_name": "Apple TV",
+            "display_priority": 4
+          }
+        ]
+      }
+    }
+  }
+}
