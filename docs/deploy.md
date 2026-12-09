@@ -107,7 +107,10 @@ In the Cloudflare dashboard: your domain → **DNS → Records → Add record**,
 | CNAME | `popcorn`       | `<app>.azurewebsites.net`              |
 | TXT   | `asuid.popcorn` | the app's `customDomainVerificationId` |
 
-For both, TTL Auto, and for the CNAME switch **Proxy status** off. Check they resolve with
+If the name already has a record (an A, AAAA or CNAME for something else, or a Cloudflare
+Pages/Workers custom domain), remove it or the old site's binding first: a name can't have a CNAME
+alongside other records, and whatever it points at now stops answering on that name. For both
+records, TTL Auto, and for the CNAME switch **Proxy status** off. Check they resolve with
 `dig +short popcorn.example.com CNAME` and `dig +short TXT asuid.popcorn.example.com`. Then:
 
 ```bash
