@@ -14,7 +14,8 @@ import { FailedAuthLimiter } from '../auth/rateLimiter.js';
 import type { Config } from '../config.js';
 import type { ToolContext } from '../mcp/context.js';
 import { createMcpServer } from '../mcp/server.js';
-import { createOAuthServer, PASSPHRASE_ACCOUNT } from '../oauth/router.js';
+import { createOAuthServer } from '../oauth/router.js';
+import { TmdbV4Auth } from '../oauth/tmdbAuth.js';
 import { TtlCache } from '../cache.js';
 import { type EpgSource, unavailableEpg } from '../epg/types.js';
 import { TmdbApi } from '../tmdb/api.js';
@@ -44,9 +45,7 @@ export function createApp(config: Config, deps: AppDependencies): Express {
   const cache = deps.cache ?? new TtlCache({ now: deps.now });
   const epg = deps.epg ?? unavailableEpg;
   const now = deps.now ?? Date.now;
-  // INTERIM: passphrase sign-ins carry PASSPHRASE_ACCOUNT until TMDb v4 approval replaces them.
-  const allowed = allowList(config.allowedUsers);
-  const isAllowed = (accountId: string) => accountId === PASSPHRASE_ACCOUNT || allowed(accountId);
+  const isAllowed = allowList(config.allowedUsers);
   const limiter =
     deps.limiter ??
     new FailedAuthLimiter({ limit: config.authFailureLimit, windowMs: config.authFailureWindowMs });
@@ -95,6 +94,7 @@ export function createApp(config: Config, deps: AppDependencies): Express {
   const oauth = createOAuthServer({
     config: config.oauth,
     isAllowed,
+    tmdbAuth: new TmdbV4Auth({ fetch: fetchImpl, readToken: config.tmdbAccessToken, logger }),
     limiter,
     logger,
     now: deps.now,

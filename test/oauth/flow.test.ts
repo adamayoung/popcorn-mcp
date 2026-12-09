@@ -4,25 +4,26 @@ import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../../src/config.js';
 import { createApp } from '../../src/http/app.js';
 import { createLogger } from '../../src/util/logger.js';
-import { fakeTmdb, TMDB_TOKEN } from '../fakeTmdb.js';
+import { TMDB_TOKEN } from '../fakeTmdb.js';
+import { ACCOUNT_ID, fakeTmdbAuth, REQUEST_TOKEN, USER_ACCESS_TOKEN } from './fakeTmdbAuth.js';
 
 const BASE = 'https://mcp.example.com';
 const RESOURCE = `${BASE}/mcp`;
 const CLAUDE = 'https://claude.ai/api/mcp/auth_callback';
-const PASSPHRASE = 'correct horse battery staple';
 const KEY = randomBytes(32).toString('base64');
 const MCP_HEADERS = { Accept: 'application/json, text/event-stream' };
+const OTHER_ACCOUNT = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+const SECRETS = [TMDB_TOKEN, REQUEST_TOKEN, USER_ACCESS_TOKEN];
 
-function setup(env: NodeJS.ProcessEnv = {}) {
+function setup(env: NodeJS.ProcessEnv = {}, clock = { now: Date.parse('2026-12-09T12:00:00Z') }) {
   const lines: string[] = [];
-  const clock = { now: Date.parse('2026-12-09T12:00:00Z') };
-  const tmdb = fakeTmdb();
+  const tmdb = fakeTmdbAuth();
   const app = createApp(
     loadConfig({
       PUBLIC_URL: BASE,
       OAUTH_TOKEN_KEY: KEY,
-      SIGNIN_PASSPHRASE: PASSPHRASE,
       TMDB_ACCESS_TOKEN: TMDB_TOKEN,
+      ALLOWED_USERS: ACCOUNT_ID,
       AUTH_FAILURE_LIMIT: '3',
       ...env,
     }),
@@ -70,30 +71,55 @@ function hidden(html: string, name: string): string {
   return value;
 }
 
-/** Register, authorize and enter the passphrase: the redirect back to the client. */
-async function start(s: Setup, passphrase = PASSPHRASE) {
+/** The `name=value` part of each Set-Cookie header, ready to send back. */
+function cookies(res: request.Response): string {
+  const set = res.headers['set-cookie'] as unknown as string[] | undefined;
+  return (set ?? []).map((cookie) => cookie.split(';')[0]).join('; ');
+}
+
+/** Register, authorize and press "Continue to TMDb": the trip to TMDb and its callback URL. */
+async function start(s: Setup) {
   const client = (await register(s.app)).body.client_id as string;
   const { verifier, challenge } = pkce();
   const page = await request(s.app).get('/authorize').query(authorizeQuery(client, challenge));
   const login = await request(s.app)
     .post('/login')
     .type('form')
-    .send({ request: hidden(page.text, 'request'), passphrase });
-  return { client, verifier, page, login };
+    .send({ request: hidden(page.text, 'request') });
+  const sent = s.tmdb.state.bodies.at(-1)?.body as { redirect_to?: string } | undefined;
+  return {
+    client,
+    verifier,
+    page,
+    login,
+    callback: sent?.redirect_to ?? '',
+    cookie: cookies(login),
+  };
 }
 
-async function tokens(s: Setup) {
-  const { client, verifier, login } = await start(s);
-  const code = new URL(login.headers.location as string).searchParams.get('code');
+/** Follow TMDb's redirect back to us, as the browser would. */
+function callback(s: Setup, url: string, cookie: string) {
+  const target = new URL(url);
+  return request(s.app)
+    .get(target.pathname + target.search)
+    .set('Cookie', cookie);
+}
+
+/** The whole sign-in: start, approve on TMDb, callback, then exchange the code. */
+async function signIn(s: Setup) {
+  const started = await start(s);
+  s.tmdb.approve();
+  const back = await callback(s, started.callback, started.cookie);
+  const code = new URL(back.headers.location as string).searchParams.get('code');
   const res = await request(s.app).post('/token').type('form').send({
     grant_type: 'authorization_code',
-    client_id: client,
+    client_id: started.client,
     code,
-    code_verifier: verifier,
+    code_verifier: started.verifier,
     redirect_uri: CLAUDE,
     resource: RESOURCE,
   });
-  return { client, code, res };
+  return { ...started, back, code, res };
 }
 
 const rpc = (method: string, params: Record<string, unknown> = {}) => ({
@@ -103,10 +129,58 @@ const rpc = (method: string, params: Record<string, unknown> = {}) => ({
   params,
 });
 
-describe('OAuth sign-in (interim passphrase)', () => {
-  it('signs in with the passphrase and lists the tools', async () => {
+function expectNoSecretsIn(s: Setup, ...texts: string[]) {
+  const all = [s.lines.join('\n'), ...texts].join('\n');
+  for (const secret of SECRETS) expect(all).not.toContain(secret);
+}
+
+describe('OAuth sign-in with TMDb v4 approval', () => {
+  it('shows a Continue to TMDb page, not a passphrase', async () => {
     const s = setup();
-    const { res } = await tokens(s);
+    const { page } = await start(s);
+    expect(page.status).toBe(200);
+    expect(page.text).toContain('Continue to TMDb');
+    expect(page.text).not.toMatch(/passphrase/i);
+    // The form's POST redirects to TMDb, so form-action must allow it.
+    expect(page.headers['content-security-policy']).toContain('https://www.themoviedb.org');
+  });
+
+  it('asks TMDb for a request token and sends the browser to approve it', async () => {
+    const s = setup();
+    const { login, callback: back, cookie } = await start(s);
+    expect(login.status).toBe(303);
+    const location = new URL(login.headers.location as string);
+    expect(location.origin + location.pathname).toBe('https://www.themoviedb.org/auth/access');
+    expect(location.searchParams.get('request_token')).toBe(REQUEST_TOKEN);
+    expect(s.tmdb.tmdb.state.requests).toEqual(['POST /4/auth/request_token']);
+    expect(back).toMatch(/^https:\/\/mcp\.example\.com\/login\/callback\/[A-Za-z0-9_-]+$/);
+    // The request token rides in a short-lived cookie scoped to the callback, never the URL.
+    expect(back).not.toContain(REQUEST_TOKEN);
+    const setCookie = (login.headers['set-cookie'] as unknown as string[]).join('\n');
+    expect(setCookie).toMatch(/Path=\/login\/callback/);
+    expect(setCookie).toMatch(/HttpOnly/);
+    expect(setCookie).toMatch(/Secure/);
+    expect(setCookie).toMatch(/SameSite=Lax/);
+    expect(cookie).not.toContain(REQUEST_TOKEN);
+  });
+
+  it('signs in once TMDb approves, lists the tools and logs no tokens', async () => {
+    const s = setup();
+    const { back, res } = await signIn(s);
+    expect(back.status).toBe(303);
+    const redirect = new URL(back.headers.location as string);
+    expect(redirect.origin + redirect.pathname).toBe(CLAUDE);
+    expect(redirect.searchParams.get('state')).toBe('xyz');
+    expect(redirect.searchParams.get('iss')).toBe(`${BASE}/`);
+    expect(s.tmdb.state.bodies.at(-1)).toEqual({
+      path: '/4/auth/access_token',
+      body: { request_token: REQUEST_TOKEN },
+    });
+    // The pending-sign-in cookie is cleared.
+    expect((back.headers['set-cookie'] as unknown as string[]).join('\n')).toMatch(
+      /Max-Age=0|Expires=Thu, 01 Jan 1970/,
+    );
+
     expect(res.status).toBe(200);
     const token = res.body.access_token as string;
     const list = await request(s.app)
@@ -117,27 +191,148 @@ describe('OAuth sign-in (interim passphrase)', () => {
     expect(list.status).toBe(200);
     const names = (list.body.result.tools as { name: string }[]).map((tool) => tool.name);
     expect(names).toContain('list_genres');
-    expect(s.lines.join('\n')).not.toContain(TMDB_TOKEN);
+    expect(s.lines.join('\n')).toContain('"event":"login"');
+    expectNoSecretsIn(s, JSON.stringify(res.body), back.headers.location as string);
   });
 
-  it('refuses a wrong passphrase and counts the failure', async () => {
+  it('still works when TMDb adds query parameters to the callback', async () => {
     const s = setup();
-    const { login } = await start(s, 'not the passphrase');
-    expect(login.status).toBe(401);
-    expect(login.text).toMatch(/passphrase isn/);
+    const started = await start(s);
+    s.tmdb.approve();
+    const back = await callback(s, `${started.callback}?approved=true`, started.cookie);
+    expect(back.status).toBe(303);
+    expect(new URL(back.headers.location as string).searchParams.get('code')).toBeTruthy();
   });
 
-  it('refreshes tokens', async () => {
+  it('shows the same page when the user did not approve, and counts the failure', async () => {
     const s = setup();
-    const { client, res } = await tokens(s);
-    const refreshed = await request(s.app).post('/token').type('form').send({
-      grant_type: 'refresh_token',
-      client_id: client,
-      refresh_token: res.body.refresh_token,
-      resource: RESOURCE,
-    });
+    const started = await start(s);
+    const back = await callback(s, started.callback, started.cookie);
+    expect(back.status).toBe(403);
+    expect(back.text).toContain('Sign-in didn');
+    expect(back.headers.location).toBeUndefined();
+    expect(back.text).not.toContain(ACCOUNT_ID);
+    expect(s.lines.join('\n')).toContain('"event":"login_failed"');
+    expectNoSecretsIn(s, back.text);
+  });
+
+  it('refuses an account not in ALLOWED_USERS and shows the user their account id', async () => {
+    const s = setup({ ALLOWED_USERS: OTHER_ACCOUNT });
+    const started = await start(s);
+    s.tmdb.approve();
+    const back = await callback(s, started.callback, started.cookie);
+    expect(back.status).toBe(403);
+    expect(back.text).toContain('Sign-in didn');
+    expect(back.text).toContain(ACCOUNT_ID);
+    expect(back.text).toContain('ALLOWED_USERS');
+    expect(back.headers.location).toBeUndefined();
+    expect(s.lines.join('\n')).toContain('"event":"login_not_allowed"');
+    // The account id is personal: it goes on the user's own page, not in the logs.
+    expect(s.lines.join('\n')).not.toContain(ACCOUNT_ID);
+    expectNoSecretsIn(s, back.text);
+  });
+
+  it('refuses an expired sign-in', async () => {
+    const s = setup();
+    const started = await start(s);
+    s.tmdb.approve();
+    s.clock.now += 16 * 60 * 1000;
+    const back = await callback(s, started.callback, started.cookie);
+    expect(back.status).toBe(403);
+    expect(back.text).toContain('Sign-in didn');
+    expect(s.tmdb.state.bodies.map((b) => b.path)).not.toContain('/4/auth/access_token');
+  });
+
+  it('refuses a forged state', async () => {
+    const s = setup();
+    const started = await start(s);
+    s.tmdb.approve();
+    const forged = `${BASE}/login/callback/${randomBytes(120).toString('base64url')}`;
+    const back = await callback(s, forged, started.cookie);
+    expect(back.status).toBe(403);
+    expect(back.text).toContain('Sign-in didn');
+  });
+
+  it('refuses a callback without the cookie from the browser that started it', async () => {
+    const s = setup();
+    const started = await start(s);
+    s.tmdb.approve();
+    const back = await callback(s, started.callback, '');
+    expect(back.status).toBe(403);
+    // A cookie from another sign-in doesn't match this one either.
+    const other = await start(s);
+    const crossed = await callback(s, started.callback, other.cookie);
+    expect(crossed.status).toBe(403);
+    expect(s.tmdb.state.bodies.map((b) => b.path)).not.toContain('/4/auth/access_token');
+  });
+
+  it('says TMDb is unavailable when it is down, at either step', async () => {
+    const s = setup();
+    s.tmdb.state.down = true;
+    const client = (await register(s.app)).body.client_id as string;
+    const page = await request(s.app)
+      .get('/authorize')
+      .query(authorizeQuery(client, pkce().challenge));
+    const login = await request(s.app)
+      .post('/login')
+      .type('form')
+      .send({ request: hidden(page.text, 'request') });
+    expect(login.status).toBe(502);
+    expect(login.text).toContain('TMDb');
+
+    s.tmdb.state.down = false;
+    const started = await start(s);
+    s.tmdb.approve();
+    s.tmdb.state.down = true;
+    const back = await callback(s, started.callback, started.cookie);
+    expect(back.status).toBe(502);
+    expectNoSecretsIn(s, login.text, back.text);
+  });
+
+  it('refuses a forged or expired authorization request at /login without calling TMDb', async () => {
+    const s = setup();
+    const login = await request(s.app).post('/login').type('form').send({ request: 'forged' });
+    expect(login.status).toBe(403);
+    expect(s.tmdb.tmdb.state.requests).toEqual([]);
+  });
+
+  it('rate limits an IP after repeated failed sign-ins', async () => {
+    const s = setup();
+    for (let i = 0; i < 3; i += 1) {
+      const started = await start(s);
+      await callback(s, started.callback, started.cookie);
+    }
+    const started = await start(s);
+    expect(started.login.status).toBe(429);
+    expect(started.login.headers['retry-after']).toBeDefined();
+  });
+
+  it('refreshes tokens, and a refresh re-checks ALLOWED_USERS', async () => {
+    const clock = { now: Date.parse('2026-12-09T12:00:00Z') };
+    const s = setup({}, clock);
+    const { client, res } = await signIn(s);
+    const refresh = (app: App) =>
+      request(app).post('/token').type('form').send({
+        grant_type: 'refresh_token',
+        client_id: client,
+        refresh_token: res.body.refresh_token,
+        resource: RESOURCE,
+      });
+    const refreshed = await refresh(s.app);
     expect(refreshed.status).toBe(200);
     expect(refreshed.body.access_token).toBeTypeOf('string');
+
+    // The operator removes the account: same key, new allow-list.
+    const removed = setup({ ALLOWED_USERS: OTHER_ACCOUNT }, clock);
+    const refused = await refresh(removed.app);
+    expect(refused.status).toBe(400);
+    expect(refused.body.error).toBe('invalid_grant');
+    const mcp = await request(removed.app)
+      .post('/mcp')
+      .set(MCP_HEADERS)
+      .set('Authorization', `Bearer ${res.body.access_token as string}`)
+      .send(rpc('tools/list'));
+    expect(mcp.status).toBe(403);
   });
 
   it('challenges /mcp without a token', async () => {

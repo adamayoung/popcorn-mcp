@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config.js';
 
 const KEY = Buffer.alloc(32, 7).toString('base64');
-const PASSPHRASE = 'correct horse battery staple';
+const ACCOUNT = '0123456789abcdef01234567';
 const BASE = {
   PUBLIC_URL: 'https://mcp.example.com',
   OAUTH_TOKEN_KEY: KEY,
-  SIGNIN_PASSPHRASE: PASSPHRASE,
   TMDB_ACCESS_TOKEN: 'tmdb-read-token',
+  ALLOWED_USERS: ACCOUNT,
 };
 
 describe('loadConfig', () => {
@@ -18,7 +18,7 @@ describe('loadConfig', () => {
       port: 3000,
       logLevel: 'info',
       allowedHosts: [],
-      allowedUsers: [],
+      allowedUsers: [ACCOUNT],
       authFailureLimit: 10,
       authFailureWindowMs: 900_000,
       callLimits: { perMinute: 60, perHour: 600 },
@@ -28,7 +28,7 @@ describe('loadConfig', () => {
     });
     expect(config.oauth.publicUrl.href).toBe('https://mcp.example.com/');
     expect(config.oauth.tokenKey).toEqual(Buffer.alloc(32, 7));
-    expect(config.oauth.signInPassphrase).toBe(PASSPHRASE);
+    expect(config.oauth).not.toHaveProperty('signInPassphrase');
     expect(config.oauth.accessTokenTtlSeconds).toBe(3600);
     expect(config.oauth.refreshTokenTtlSeconds).toBe(30 * 86_400);
     expect(config.oauth.redirectUris).toEqual(['https://claude.ai/api/mcp/auth_callback']);
@@ -51,10 +51,15 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ...BASE, DEFAULT_REGION: 'GBR' })).toThrow(/DEFAULT_REGION/);
   });
 
-  it('requires the public URL, token key and passphrase', () => {
+  it('requires the public URL, token key and at least one allowed TMDb account', () => {
     expect(() => loadConfig({})).toThrow(/PUBLIC_URL/);
     expect(() => loadConfig({ ...BASE, OAUTH_TOKEN_KEY: '' })).toThrow(/OAUTH_TOKEN_KEY/);
-    expect(() => loadConfig({ ...BASE, SIGNIN_PASSPHRASE: '' })).toThrow(/SIGNIN_PASSPHRASE/);
+    expect(() => loadConfig({ ...BASE, ALLOWED_USERS: '' })).toThrow(/ALLOWED_USERS/);
+    expect(() => loadConfig({ ...BASE, ALLOWED_USERS: ' , ' })).toThrow(/ALLOWED_USERS/);
+  });
+
+  it('no longer reads a sign-in passphrase', () => {
+    expect(() => loadConfig({ ...BASE, SIGNIN_PASSPHRASE: 'short' })).not.toThrow();
   });
 
   it('parses lists and treats empty values as unset', () => {
@@ -112,17 +117,15 @@ describe('loadConfig', () => {
     }
   });
 
-  it('rejects a short passphrase or an unresolved Key Vault reference, without echoing them', () => {
+  it('rejects an unresolved Key Vault reference for the token key, without echoing it', () => {
+    const ref = '@Microsoft.KeyVault(SecretUri=https://x/)';
     try {
-      loadConfig({ ...BASE, SIGNIN_PASSPHRASE: 'short-one' });
+      loadConfig({ ...BASE, OAUTH_TOKEN_KEY: ref });
       expect.unreachable();
     } catch (error) {
-      expect(String(error)).toMatch(/at least 12/);
-      expect(String(error)).not.toContain('short-one');
+      expect(String(error)).toMatch(/Key Vault/);
+      expect(String(error)).not.toContain('https://x/');
     }
-    expect(() =>
-      loadConfig({ ...BASE, SIGNIN_PASSPHRASE: '@Microsoft.KeyVault(SecretUri=https://x/)' }),
-    ).toThrow(/Key Vault/);
   });
 
   it('rejects non-https extra redirect URIs', () => {

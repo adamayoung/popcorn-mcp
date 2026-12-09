@@ -28,7 +28,6 @@ const EnvSchema = z.object({
     .default('loopback'),
   PUBLIC_URL: z.url({ protocol: /^https?$/ }),
   OAUTH_TOKEN_KEY: z.string().trim(),
-  SIGNIN_PASSPHRASE: z.string(),
   OAUTH_ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(86_400).default(3600),
   OAUTH_REFRESH_TOKEN_TTL_SECONDS: z.coerce
     .number()
@@ -54,15 +53,11 @@ const EnvSchema = z.object({
 /** Where Claude's hosted apps (claude.ai, Desktop, mobile, Cowork) send the OAuth response. */
 export const CLAUDE_REDIRECT_URI = 'https://claude.ai/api/mcp/auth_callback';
 
-const MIN_PASSPHRASE_LENGTH = 12;
-
 export interface OAuthConfig {
   /** Public origin of this server, e.g. https://mcp.example.com. Also the OAuth issuer. */
   readonly publicUrl: URL;
   /** 32-byte AES-256-GCM key that seals OAuth tokens. */
   readonly tokenKey: Buffer;
-  /** Asked for on the sign-in page. (Interim: replaced by TMDb v4 approval.) */
-  readonly signInPassphrase: string;
   readonly accessTokenTtlSeconds: number;
   readonly refreshTokenTtlSeconds: number;
   /** Exact non-loopback redirect URIs clients may register. Loopback (Claude Code) is always ok. */
@@ -75,7 +70,7 @@ export interface Config {
   readonly logLevel: 'debug' | 'info' | 'warn' | 'error' | 'silent';
   /** Host header values accepted on /mcp. Empty disables DNS rebinding protection. */
   readonly allowedHosts: readonly string[];
-  /** TMDb v4 account ids allowed to sign in. */
+  /** TMDb v4 account ids allowed to sign in. Never empty. */
   readonly allowedUsers: readonly string[];
   readonly authFailureLimit: number;
   readonly authFailureWindowMs: number;
@@ -110,7 +105,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     port: e.PORT,
     logLevel: e.LOG_LEVEL,
     allowedHosts: e.ALLOWED_HOSTS,
-    allowedUsers: e.ALLOWED_USERS.map(allowedUser),
+    allowedUsers: allowedUsers(e.ALLOWED_USERS),
     authFailureLimit: e.AUTH_FAILURE_LIMIT,
     authFailureWindowMs: e.AUTH_FAILURE_WINDOW_SECONDS * 1000,
     callLimits: { perMinute: e.READ_CALLS_PER_MINUTE, perHour: e.READ_CALLS_PER_HOUR },
@@ -123,6 +118,20 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       tvRegion: e.DEFAULT_TV_REGION,
     },
   };
+}
+
+/**
+ * Sign-in is by TMDb account, so a server with nobody allowed is a misconfiguration: refuse to
+ * start rather than run a server no one can use.
+ */
+function allowedUsers(entries: readonly string[]): string[] {
+  if (entries.length === 0) {
+    throw new Error(
+      'Invalid configuration: ALLOWED_USERS must list at least one TMDb v4 account id ' +
+        '(the sign-in page shows yours if you try to sign in without it)',
+    );
+  }
+  return entries.map(allowedUser);
 }
 
 /** An ALLOWED_USERS entry is a TMDb v4 account id (24 hex characters). */
@@ -170,13 +179,6 @@ function oauthConfig(e: z.infer<typeof EnvSchema>): OAuthConfig {
     );
   }
 
-  unresolvedKeyVault('SIGNIN_PASSPHRASE', e.SIGNIN_PASSPHRASE);
-  if (e.SIGNIN_PASSPHRASE.length < MIN_PASSPHRASE_LENGTH) {
-    throw new Error(
-      `Invalid configuration: SIGNIN_PASSPHRASE must be at least ${MIN_PASSPHRASE_LENGTH} characters`,
-    );
-  }
-
   for (const uri of e.OAUTH_REDIRECT_URIS) {
     if (!URL.canParse(uri) || new URL(uri).protocol !== 'https:') {
       throw new Error('Invalid configuration: OAUTH_REDIRECT_URIS must be https URLs');
@@ -186,7 +188,6 @@ function oauthConfig(e: z.infer<typeof EnvSchema>): OAuthConfig {
   return {
     publicUrl,
     tokenKey,
-    signInPassphrase: e.SIGNIN_PASSPHRASE,
     accessTokenTtlSeconds: e.OAUTH_ACCESS_TOKEN_TTL_SECONDS,
     refreshTokenTtlSeconds: e.OAUTH_REFRESH_TOKEN_TTL_SECONDS,
     redirectUris: [CLAUDE_REDIRECT_URI, ...e.OAUTH_REDIRECT_URIS],
