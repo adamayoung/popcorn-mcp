@@ -85,8 +85,8 @@ function destination(context: PageContext): string {
 
 export function renderSignInPage(options: SignInPageOptions): string {
   return page(
-    'Connect Popcorn',
-    `<h1>Connect Popcorn</h1>
+    'Connect TV MCP',
+    `<h1>Connect TV MCP</h1>
 <p>Movies, TV and where to watch them. Sign in with your TMDb account: TMDb asks you to approve
 this server, then sends you back here.</p>
 ${destination(options)}

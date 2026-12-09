@@ -2,13 +2,13 @@
 
 The server runs as a Linux container on Azure App Service, on an **existing** Linux App Service
 plan (Basic or higher, for Always On and managed certificates). It can share the plan with other
-apps. Everything else lives in its own resource group, `rg-popcorn-mcp`. App Service does the
+apps. Everything else lives in its own resource group, `rg-tv-mcp`. App Service does the
 public HTTPS (with a free managed certificate for a custom domain), restarts the container if
 `/healthz` fails, and keeps it warm with Always On.
 
 ```
 Claude / MCP client ──HTTPS──▶ App Service front end ──HTTP──▶ container :3000
-                               https://popcorn.example.com/mcp      │
+                               https://tv.example.com/mcp      │
                                                                     ├──▶ api.themoviedb.org
                                                                     └──▶ epg.adam-young.co.uk
 ```
@@ -22,7 +22,7 @@ Nothing secret is stored in the repo, the workflows or app settings:
   user's TMDb token once it knows the account id. Only accounts in `ALLOWED_USERS` get in.
 - **GitHub → Azure** uses OpenID Connect. The Deploy job runs in the `production` environment
   (limited to `main`), and the Azure app registration trusts only that environment's
-  immutable-ID subject, `repo:<owner>@<owner id>/popcorn-mcp@<repo id>:environment:production`.
+  immutable-ID subject, `repo:<owner>@<owner id>/tv-mcp@<repo id>:environment:production`.
   Its only role is **Website Contributor on the web app**: it can swap the image and restart,
   nothing else.
 - **App Service → ghcr.io** pulls a **public** image, so it needs no registry credentials.
@@ -31,7 +31,7 @@ Nothing secret is stored in the repo, the workflows or app settings:
 
 | Resource                                                                   | Created by                     |
 | -------------------------------------------------------------------------- | ------------------------------ |
-| Resource group `rg-popcorn-mcp`                                            | `infra/setup.sh`               |
+| Resource group `rg-tv-mcp`                                                 | `infra/setup.sh`               |
 | App registration + service principal + federated credential (GitHub)       | `infra/setup.sh`               |
 | Web app on the existing plan, HTTPS only, TLS 1.2+, FTP/SCM basic auth off | `infra/main.bicep`             |
 | User-assigned identity; Key Vault + `oauth-token-key`, `tmdb-access-token` | `infra/main.bicep`, `setup.sh` |
@@ -63,7 +63,7 @@ clone of the repo:
 PLAN_ID=$(az appservice plan show -g <plan rg> -n <plan name> --query id -o tsv) \
 ALERT_EMAIL=you@example.com \
 ALLOWED_USERS=<your TMDb v4 account id> \
-CUSTOM_DOMAIN=popcorn.example.com \
+CUSTOM_DOMAIN=tv.example.com \
   ./infra/setup.sh
 ```
 
@@ -75,8 +75,8 @@ Vault. It never goes to GitHub, CI, app settings or the deployment history.
 | `AZURE_CLIENT_ID`       | Actions secret          | the GitHub app registration                        |
 | `AZURE_TENANT_ID`       | Actions secret          |                                                    |
 | `AZURE_SUBSCRIPTION_ID` | Actions secret          |                                                    |
-| `AZURE_RESOURCE_GROUP`  | Actions variable        | `rg-popcorn-mcp`                                   |
-| `AZURE_APP_NAME`        | Actions variable        | `popcorn-mcp-<hash>`; Deploy is skipped until set  |
+| `AZURE_RESOURCE_GROUP`  | Actions variable        | `rg-tv-mcp`                                        |
+| `AZURE_APP_NAME`        | Actions variable        | `tv-mcp-<hash>`; Deploy is skipped until set       |
 | `ALLOWED_USERS`         | web app setting (setup) | TMDb v4 account ids; required; kept on re-runs     |
 | `OAUTH_REDIRECT_URIS`   | web app setting (setup) | extra OAuth redirect URIs; kept on re-runs         |
 | `oauth-token-key`       | Key Vault               | random; `ROTATE=1` replaces it                     |
@@ -102,30 +102,30 @@ which fails behind Cloudflare's proxy. The TLS certificate is Azure's, not Cloud
 
 In the Cloudflare dashboard: your domain → **DNS → Records → Add record**, twice:
 
-| Type  | Name            | Content                                |
-| ----- | --------------- | -------------------------------------- |
-| CNAME | `popcorn`       | `<app>.azurewebsites.net`              |
-| TXT   | `asuid.popcorn` | the app's `customDomainVerificationId` |
+| Type  | Name       | Content                                |
+| ----- | ---------- | -------------------------------------- |
+| CNAME | `tv`       | `<app>.azurewebsites.net`              |
+| TXT   | `asuid.tv` | the app's `customDomainVerificationId` |
 
 If the name already has a record (an A, AAAA or CNAME for something else, or a Cloudflare
 Pages/Workers custom domain), remove it or the old site's binding first: a name can't have a CNAME
 alongside other records, and whatever it points at now stops answering on that name. For both
 records, TTL Auto, and for the CNAME switch **Proxy status** off. Check they resolve with
-`dig +short popcorn.example.com CNAME` and `dig +short TXT asuid.popcorn.example.com`. Then:
+`dig +short tv.example.com CNAME` and `dig +short TXT asuid.tv.example.com`. Then:
 
 ```bash
-./infra/custom-domain.sh popcorn.example.com
-CUSTOM_DOMAIN=popcorn.example.com PLAN_ID=... ./infra/setup.sh   # switches PUBLIC_URL and the uptime test
+./infra/custom-domain.sh tv.example.com
+CUSTOM_DOMAIN=tv.example.com PLAN_ID=... ./infra/setup.sh   # switches PUBLIC_URL and the uptime test
 ```
 
 If the certificate step fails, the usual cause is the CNAME being proxied (orange cloud) or not
 resolving yet; fix it and re-run `custom-domain.sh`, which is safe to repeat. Don't turn the proxy
-on later either: renewals would fail. MCP clients then use `https://popcorn.example.com/mcp`.
+on later either: renewals would fail. MCP clients then use `https://tv.example.com/mcp`.
 
 ## Deploys
 
 `.github/workflows/deploy.yml` runs after **CI passes on `main`**, or by hand (**Actions → Deploy
-→ Run workflow**). It builds the image, pushes `ghcr.io/<owner>/popcorn-mcp:<sha>` and
+→ Run workflow**). It builds the image, pushes `ghcr.io/<owner>/tv-mcp:<sha>` and
 `:latest`, checks the image is public, signs in to Azure with OIDC, sets the web app's image, and
 waits until `/healthz` reports the new revision. Until `setup.sh` has set `AZURE_APP_NAME`, the
 job is skipped.
@@ -151,10 +151,10 @@ settings); the script waits for a running Deploy to finish.
 tools and makes one real call per tool:
 
 ```bash
-MCP_URL=https://popcorn.example.com/mcp npm run smoke
+MCP_URL=https://tv.example.com/mcp npm run smoke
 ```
 
-See `.claude/skills/popcorn-smoke-test/SKILL.md` for running it against a local server.
+See `.claude/skills/tv-smoke-test/SKILL.md` for running it against a local server.
 
 ## Sizing
 

@@ -19,7 +19,7 @@ npm run build        # tsc -> dist/ (src only)
 
 CI (`.github/workflows/ci.yml`, workflow name `CI`) runs the same steps plus `npm run build` on
 Node 22 and 24, and builds and starts the Docker image. `deploy.yml` pushes
-`ghcr.io/adamayoung/popcorn-mcp` and deploys to Azure App Service after CI passes on main.
+`ghcr.io/adamayoung/tv-mcp` and deploys to Azure App Service after CI passes on main.
 
 ## Non-negotiable rules
 
@@ -55,7 +55,7 @@ Node 22 and 24, and builds and starts the Docker image. `deploy.yml` pushes
 src/index.ts          entry: loadConfig, logger, listen, graceful shutdown
 src/config.ts         env vars, validated with zod (PUBLIC_URL, OAUTH_TOKEN_KEY, TMDB_ACCESS_TOKEN required)
 src/http/app.ts       Express: /healthz, POST /mcp, request log, wiring
-src/auth/             middleware.ts (bearer only), session.ts (PopcornSession), allowList.ts, limiters
+src/auth/             middleware.ts (bearer only), session.ts (TvSession), allowList.ts, limiters
 src/oauth/            stateless OAuth server (sealer, provider, router, login page, replay)
 src/tmdb/             api.ts (TmdbApi: GET, one 429 retry), errors.ts, urls.ts
 src/epg/              types.ts (Airing, EpgSource, EpgError: the contract), the EPG store

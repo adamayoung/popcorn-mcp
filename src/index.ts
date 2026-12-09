@@ -8,7 +8,7 @@ const logger = createLogger({ level: config.logLevel });
 const app = createApp(config, { logger });
 
 const server = app.listen(config.port, config.host, () => {
-  logger.info('popcorn-mcp listening', {
+  logger.info('tv-mcp listening', {
     host: config.host,
     port: config.port,
     version: SERVER_VERSION,

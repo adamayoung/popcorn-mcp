@@ -18,7 +18,7 @@ import type {
 import type { Response } from 'express';
 import { z } from 'zod';
 import { auditAuth } from '../audit/audit.js';
-import { PopcornSession } from '../auth/session.js';
+import { TvSession } from '../auth/session.js';
 import type { Logger } from '../util/logger.js';
 import { sendSignInPage } from './loginPage.js';
 import { UsedTokens } from './replay.js';
@@ -75,7 +75,7 @@ export interface SignedIn {
   accountId: string;
 }
 
-export interface PopcornOAuthProviderOptions {
+export interface TvOAuthProviderOptions {
   sealer: TokenSealer;
   /** The MCP endpoint URL. Tokens are only for this resource. */
   resource: URL;
@@ -98,7 +98,7 @@ export interface PopcornOAuthProviderOptions {
  * A refresh re-checks ALLOWED_USERS, so removing an account ends its access within the access
  * token lifetime.
  */
-export class PopcornOAuthProvider implements OAuthServerProvider {
+export class TvOAuthProvider implements OAuthServerProvider {
   readonly #sealer: TokenSealer;
   readonly #resource: string;
   readonly #redirectUris: readonly string[];
@@ -108,7 +108,7 @@ export class PopcornOAuthProvider implements OAuthServerProvider {
   readonly #refreshTtl: number;
   readonly #now: () => number;
   readonly #used: UsedTokens;
-  constructor(options: PopcornOAuthProviderOptions) {
+  constructor(options: TvOAuthProviderOptions) {
     this.#sealer = options.sealer;
     this.#resource = options.resource.href;
     this.#redirectUris = options.redirectUris;
@@ -297,10 +297,10 @@ export class PopcornOAuthProvider implements OAuthServerProvider {
   }
 
   /** The session carried by a valid access token for this resource, or undefined. */
-  sessionForAccessToken(token: string): PopcornSession | undefined {
+  sessionForAccessToken(token: string): TvSession | undefined {
     const parsed = AccessPayload.safeParse(this.#sealer.open('access', token));
     if (!parsed.success || parsed.data.exp <= this.#seconds()) return undefined;
-    return new PopcornSession(parsed.data.sub);
+    return new TvSession(parsed.data.sub);
   }
 
   /**

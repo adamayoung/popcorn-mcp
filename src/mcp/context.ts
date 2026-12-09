@@ -1,5 +1,5 @@
 import type { CallerClient } from '../audit/audit.js';
-import type { PopcornSession } from '../auth/session.js';
+import type { TvSession } from '../auth/session.js';
 import type { TtlCache } from '../cache.js';
 import type { EpgSource } from '../epg/types.js';
 import type { TmdbApi } from '../tmdb/api.js';
@@ -22,7 +22,7 @@ export interface Defaults {
  */
 export interface ToolContext {
   /** Which TMDb account signed in. Never log it. */
-  readonly session: PopcornSession;
+  readonly session: TvSession;
   /** TMDb v3, read-only, with the server's read token. */
   readonly tmdb: TmdbApi;
   /** Shared cache of TMDb answers; use `cached()` from tools/shared.ts. */

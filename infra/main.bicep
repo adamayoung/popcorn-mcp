@@ -1,4 +1,4 @@
-// Everything popcorn-mcp runs on, in its own resource group, except the App Service plan:
+// Everything tv-mcp runs on, in its own resource group, except the App Service plan:
 // the web app joins an EXISTING Linux plan (planId), which may live in another resource group.
 //
 // Deployed by infra/setup.sh from a machine signed in as an Owner, not by CI. CI's identity
@@ -16,12 +16,12 @@ param location string = resourceGroup().location
 param planId string
 
 @description('Globally unique web app name; becomes <name>.azurewebsites.net.')
-param appName string = 'popcorn-mcp-${uniqueString(resourceGroup().id)}'
+param appName string = 'tv-mcp-${uniqueString(resourceGroup().id)}'
 
 @description('Container image. infra/setup.sh passes the one already running so a re-run doesn\'t roll back a CI deploy.')
-param image string = 'ghcr.io/<owner>/popcorn-mcp:latest'
+param image string = 'ghcr.io/<owner>/tv-mcp:latest'
 
-@description('Custom domain clients use, e.g. popcorn.example.com. Always accepted as a Host; becomes the public URL once bound.')
+@description('Custom domain clients use, e.g. tv.example.com. Always accepted as a Host; becomes the public URL once bound.')
 param customDomain string = ''
 
 @description('True once infra/custom-domain.sh has bound customDomain with a certificate. Switches PUBLIC_URL and the uptime test to it.')
@@ -45,7 +45,7 @@ param deployerObjectId string
 param githubPrincipalId string = ''
 
 @description('Key Vault name (3-24 chars, globally unique).')
-param keyVaultName string = 'kv-popcorn-${take(uniqueString(resourceGroup().id), 10)}'
+param keyVaultName string = 'kv-tv-mcp-${take(uniqueString(resourceGroup().id), 10)}'
 
 @description('Seconds between availability checks from each location. Each check is billed.')
 @allowed([
@@ -280,7 +280,7 @@ resource uptime 'Microsoft.Insights/webtests@2022-06-15' = {
   }
   properties: {
     SyntheticMonitorId: '${appName}-uptime'
-    Name: 'Popcorn MCP health'
+    Name: 'TV MCP health'
     Kind: 'standard'
     Enabled: true
     Frequency: availabilityTestFrequency
@@ -309,7 +309,7 @@ resource alertGroup 'Microsoft.Insights/actionGroups@2023-01-01' = if (!empty(al
   name: '${appName}-alerts'
   location: 'global'
   properties: {
-    groupShortName: 'popcornmcp'
+    groupShortName: 'tvmcp'
     enabled: true
     emailReceivers: [
       {
@@ -325,7 +325,7 @@ resource downAlert 'Microsoft.Insights/metricAlerts@2018-03-01' = if (!empty(ale
   name: '${appName}-down'
   location: 'global'
   properties: {
-    description: 'The Popcorn MCP server health check failed from 2 or more regions.'
+    description: 'The TV MCP server health check failed from 2 or more regions.'
     severity: 1
     enabled: true
     scopes: [

@@ -1,6 +1,6 @@
 ---
-name: popcorn-smoke-test
-description: Run popcorn-mcp locally or against a deployed server and smoke-test every tool against the real TMDb and Popcorn EPG (npm run smoke).
+name: tv-smoke-test
+description: Run tv-mcp locally or against a deployed server and smoke-test every tool against the real TMDb and Popcorn EPG (npm run smoke).
 ---
 
 # Smoke test against real TMDb and the EPG

@@ -1,6 +1,6 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { PopcornSession } from '../../src/auth/session.js';
+import { TvSession } from '../../src/auth/session.js';
 import { TtlCache } from '../../src/cache.js';
 import { type EpgSource, unavailableEpg } from '../../src/epg/types.js';
 import type { ToolContext } from '../../src/mcp/context.js';
@@ -28,7 +28,7 @@ export async function connect(
   const logger = createLogger({ level: 'debug', sink: (line) => lines.push(line) });
   const cache = new TtlCache({ now: () => clock.now });
   const context: ToolContext = {
-    session: new PopcornSession(ACCOUNT_ID),
+    session: new TvSession(ACCOUNT_ID),
     tmdb: new TmdbApi({
       fetch: tmdb.fetch,
       readToken: TMDB_TOKEN,

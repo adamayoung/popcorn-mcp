@@ -1,5 +1,5 @@
 {
-  "name": "popcorn-mcp",
+  "name": "tv-mcp",
   "version": "0.1.0",
   "description": "MCP server for movies, TV and where to watch them in the UK: TMDb streaming data and the Popcorn EPG (Sky TV guide), over Streamable HTTP.",
   "private": true,

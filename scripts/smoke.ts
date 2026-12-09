@@ -1,5 +1,5 @@
 /**
- * Smoke test a running popcorn-mcp server against the real TMDb and EPG.
+ * Smoke test a running tv-mcp server against the real TMDb and EPG.
  *
  *   npm run smoke                                            # localhost, signs in in your browser
  *   MCP_URL=https://mcp.example.com/mcp npm run smoke        # a deployed server
@@ -149,7 +149,7 @@ class SmokeAuth implements OAuthClientProvider {
 
   get clientMetadata(): OAuthClientMetadata {
     return {
-      client_name: 'popcorn-mcp smoke test',
+      client_name: 'tv-mcp smoke test',
       redirect_uris: [this.redirectUrl],
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],
@@ -186,7 +186,7 @@ class SmokeAuth implements OAuthClientProvider {
 }
 
 async function connect(): Promise<Client> {
-  const client = new Client({ name: 'popcorn-mcp-smoke', version: '0.0.0' });
+  const client = new Client({ name: 'tv-mcp-smoke', version: '0.0.0' });
   if (accessToken !== '') {
     await client.connect(
       new StreamableHTTPClientTransport(url, {

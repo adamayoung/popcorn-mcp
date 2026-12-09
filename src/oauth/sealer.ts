@@ -64,7 +64,7 @@ export class TokenSealer {
 }
 
 function aad(kind: TokenKind): Buffer {
-  return Buffer.from(`popcorn-mcp/${kind}/v${VERSION}`, 'utf8');
+  return Buffer.from(`tv-mcp/${kind}/v${VERSION}`, 'utf8');
 }
 
 /** A short, stable fingerprint of a (long, sealed) client_id for binding codes and tokens to it. */
@@ -79,5 +79,5 @@ export function randomId(): string {
 
 /** A 32-byte key for another purpose, derived from the token key so it needs no extra secret. */
 export function deriveKey(rootKey: Buffer, purpose: string): Buffer {
-  return Buffer.from(hkdfSync('sha256', rootKey, Buffer.alloc(0), `popcorn-mcp/${purpose}`, 32));
+  return Buffer.from(hkdfSync('sha256', rootKey, Buffer.alloc(0), `tv-mcp/${purpose}`, 32));
 }

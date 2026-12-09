@@ -1,6 +1,6 @@
 ---
 name: add-mcp-tool
-description: Add a new read-only MCP tool to popcorn-mcp end to end, from the TMDb or EPG call through registration, tests, README, smoke case and npm run check.
+description: Add a new read-only MCP tool to tv-mcp end to end, from the TMDb or EPG call through registration, tests, README, smoke case and npm run check.
 ---
 
 # Add an MCP tool
@@ -89,5 +89,5 @@ npm run format && npm run check
 
 All of it must pass before you push (CI runs the same on Node 22 and 24). If you can reach TMDb
 with a real token (usually only on the developer's own machine), also run the
-`popcorn-smoke-test` skill with `npm run smoke -- <tool> '<json args>'`. In the PR, list the new
+`tv-smoke-test` skill with `npm run smoke -- <tool> '<json args>'`. In the PR, list the new
 tool, say `npm run check` passed, and say whether it was smoke-tested against real TMDb.

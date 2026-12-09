@@ -2,13 +2,13 @@
 # Bind a custom domain to the web app with a free App Service managed
 # certificate. Run once, after the first deploy and after the DNS records exist.
 #
-#   RESOURCE_GROUP=rg-popcorn-mcp APP_NAME=<web app name> \
-#     ./infra/custom-domain.sh popcorn.example.com
+#   RESOURCE_GROUP=rg-tv-mcp APP_NAME=<web app name> \
+#     ./infra/custom-domain.sh tv.example.com
 #
 # DNS records needed first (if your DNS provider can proxy traffic, e.g. Cloudflare,
 # set them to "DNS only"):
-#   CNAME  popcorn           -> <app>.azurewebsites.net (the app's default hostname)
-#   TXT    asuid.popcorn     -> the app's customDomainVerificationId
+#   CNAME  tv                -> <app>.azurewebsites.net (the app's default hostname)
+#   TXT    asuid.tv          -> the app's customDomainVerificationId
 # This script prints both values if they're missing.
 #
 # Safe to re-run. The managed certificate renews itself while the CNAME stays
@@ -16,7 +16,7 @@
 set -euo pipefail
 
 DOMAIN="${1:?usage: $0 <custom-domain>}"
-RESOURCE_GROUP="${RESOURCE_GROUP:-rg-popcorn-mcp}"
+RESOURCE_GROUP="${RESOURCE_GROUP:-rg-tv-mcp}"
 APP_NAME="${APP_NAME:-$(az webapp list -g "$RESOURCE_GROUP" --query '[0].name' -o tsv)}"
 [[ -n "$APP_NAME" ]] || { echo "no web app found in $RESOURCE_GROUP; deploy first" >&2; exit 1; }
 

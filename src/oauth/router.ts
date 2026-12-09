@@ -11,16 +11,16 @@ import type { FailedAuthLimiter } from '../auth/rateLimiter.js';
 import type { OAuthConfig } from '../config.js';
 import type { Logger } from '../util/logger.js';
 import { sendMessagePage, sendSignInFailedPage } from './loginPage.js';
-import { PopcornOAuthProvider, SIGNIN_TTL_SECONDS } from './provider.js';
+import { TvOAuthProvider, SIGNIN_TTL_SECONDS } from './provider.js';
 import { TokenSealer } from './sealer.js';
 import { TMDB_APPROVE_URL, TmdbAuthError, type TmdbV4Auth } from './tmdbAuth.js';
 
-const RESOURCE_NAME = 'Popcorn movies, TV and streaming';
+const RESOURCE_NAME = 'TV MCP: movies, TV and streaming';
 
 export interface OAuthServer {
   /** Mount at the app root: metadata, /register, /authorize, /login and /token. */
   router: Router;
-  provider: PopcornOAuthProvider;
+  provider: TvOAuthProvider;
   /** URL of the RFC 9728 protected resource metadata, for `WWW-Authenticate` on /mcp. */
   resourceMetadataUrl: string;
 }
@@ -38,7 +38,7 @@ export interface OAuthServerOptions {
 const SignInForm = z.object({ request: z.string().min(1).max(4096) });
 
 /** Name of the cookie holding one pending sign-in's TMDb request token. */
-const PENDING_COOKIE = 'popcorn_signin_';
+const PENDING_COOKIE = 'tv_signin_';
 const CALLBACK_PATH = '/login/callback';
 
 /**
@@ -51,7 +51,7 @@ export function createOAuthServer(options: OAuthServerOptions): OAuthServer {
   const issuer = new URL(config.publicUrl.origin);
   const resource = new URL('/mcp', issuer);
 
-  const provider = new PopcornOAuthProvider({
+  const provider = new TvOAuthProvider({
     sealer: new TokenSealer(config.tokenKey),
     resource,
     redirectUris: config.redirectUris,
@@ -171,7 +171,7 @@ const basicClientAuth: RequestHandler = (req, res, next) => {
 };
 
 interface LoginDeps {
-  provider: PopcornOAuthProvider;
+  provider: TvOAuthProvider;
   isAllowed: (accountId: string) => boolean;
   tmdbAuth: TmdbV4Auth;
   limiter: FailedAuthLimiter;

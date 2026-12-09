@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Creates or updates everything popcorn-mcp runs on. Run it from a clone of the repo, signed
+# Creates or updates everything tv-mcp runs on. Run it from a clone of the repo, signed
 # in to the Azure CLI as an Owner of the subscription and to the GitHub CLI as a repo admin:
 #
 #   PLAN_ID=/subscriptions/.../resourceGroups/<rg>/providers/Microsoft.Web/serverfarms/<plan> \
@@ -12,7 +12,7 @@
 # the stored token later.
 #
 # It:
-#   1. creates the resource group (default rg-popcorn-mcp, in the plan's region)
+#   1. creates the resource group (default rg-tv-mcp, in the plan's region)
 #   2. creates an Entra app registration + service principal for GitHub Actions, with one
 #      federated credential: this repo's "production" environment, using GitHub's
 #      immutable-ID subject (repo:<owner>@<id>/<repo>@<id>:environment:production)
@@ -31,8 +31,8 @@
 set -euo pipefail
 
 : "${PLAN_ID:?set PLAN_ID to the resource ID of the existing Linux App Service plan}"
-RESOURCE_GROUP="${RESOURCE_GROUP:-rg-popcorn-mcp}"
-APP_REG_NAME="${APP_REG_NAME:-popcorn-mcp-github-deploy}"
+RESOURCE_GROUP="${RESOURCE_GROUP:-rg-tv-mcp}"
+APP_REG_NAME="${APP_REG_NAME:-tv-mcp-github-deploy}"
 GH_ENVIRONMENT="${GH_ENVIRONMENT:-production}"
 CUSTOM_DOMAIN="${CUSTOM_DOMAIN:-}"
 REPO="${REPO:-$(git remote get-url origin | sed -E 's#\.git$##; s#^.*github\.com[:/]##')}"

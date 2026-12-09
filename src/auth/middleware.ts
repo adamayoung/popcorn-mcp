@@ -1,12 +1,12 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import type { CallerClient } from '../audit/audit.js';
 import { auditAuth } from '../audit/audit.js';
-import type { PopcornSession } from './session.js';
+import type { TvSession } from './session.js';
 import type { Logger } from '../util/logger.js';
 
 /** Per-request values set by `mcpAuth` on `res.locals`. */
 export interface AuthLocals {
-  session: PopcornSession;
+  session: TvSession;
   clientKey: string;
   /** Who is calling, for the audit log. */
   client: CallerClient;
@@ -15,7 +15,7 @@ export interface AuthLocals {
 /** Bearer token support for /mcp. */
 export interface BearerAuth {
   /** The session sealed in a valid access token, or undefined. */
-  sessionFor(token: string): PopcornSession | undefined;
+  sessionFor(token: string): TvSession | undefined;
   /** The OAuth client a valid access token was issued to (fingerprint and name). */
   clientFor?(token: string): { id: string; name?: string } | undefined;
   /** RFC 9728 metadata URL that `WWW-Authenticate` points clients at. */

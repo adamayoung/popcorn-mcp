@@ -1,4 +1,4 @@
-# Popcorn MCP
+# TV MCP
 
 An [MCP](https://modelcontextprotocol.io) server for exploring movies and TV and finding where to
 watch them in the UK: on streaming services (from [TMDb](https://www.themoviedb.org), with
@@ -44,14 +44,14 @@ Each tool takes overrides.
 
 ## Connecting
 
-The MCP URL is `PUBLIC_URL/mcp`, e.g. `https://popcorn.example.com/mcp`.
+The MCP URL is `PUBLIC_URL/mcp`, e.g. `https://tv.example.com/mcp`.
 
 - **Claude.ai, Desktop and mobile:** Settings → Connectors → **Add custom connector**, paste the
   URL, then **Connect** and sign in.
 - **Claude Code:**
 
   ```sh
-  claude mcp add --transport http popcorn https://popcorn.example.com/mcp
+  claude mcp add --transport http tv https://tv.example.com/mcp
   ```
 
   then `/mcp` in Claude Code to sign in.
@@ -91,7 +91,7 @@ npm run smoke          # one real call per tool against a running server (signs 
 ```
 
 Tests answer from recorded fixtures and never call TMDb or the EPG. `npm run smoke` is the only
-thing that does; see [`.claude/skills/popcorn-smoke-test`](.claude/skills/popcorn-smoke-test/SKILL.md).
+thing that does; see [`.claude/skills/tv-smoke-test`](.claude/skills/tv-smoke-test/SKILL.md).
 
 ## Deployment
 
@@ -99,7 +99,7 @@ The server runs as a container on Azure App Service, in the same shape as the ot
 `infra/setup.sh` (run once by a subscription Owner) creates the web app on an existing App Service
 plan, a Key Vault holding the OAuth token key and the TMDb token, logging and an uptime alert, and
 GitHub OIDC for deploys. After that, every push to `main` that passes CI is built into
-`ghcr.io/adamayoung/popcorn-mcp` and deployed by `.github/workflows/deploy.yml`. A custom domain
+`ghcr.io/adamayoung/tv-mcp` and deployed by `.github/workflows/deploy.yml`. A custom domain
 (e.g. Cloudflare DNS, "DNS only") is bound with `infra/custom-domain.sh`.
 
 Full steps: [docs/deploy.md](docs/deploy.md).

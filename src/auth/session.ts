@@ -8,7 +8,7 @@ const REDACTED = '[REDACTED]';
  * our sealed access token. The server holds no per-user TMDb credentials: tools call TMDb with
  * the server's own read token. Every way of turning this into text is redacted.
  */
-export class PopcornSession {
+export class TvSession {
   readonly #accountId: string;
 
   constructor(accountId: string) {
@@ -32,7 +32,7 @@ export class PopcornSession {
   }
 
   toString(): string {
-    return `PopcornSession(${REDACTED})`;
+    return `TvSession(${REDACTED})`;
   }
 
   [inspect.custom](): string {
@@ -42,7 +42,7 @@ export class PopcornSession {
 
 export function accountKey(accountId: string): string {
   return createHash('sha256')
-    .update(`popcorn-mcp/account/${accountId}`)
+    .update(`tv-mcp/account/${accountId}`)
     .digest('base64url')
     .slice(0, 22);
 }
