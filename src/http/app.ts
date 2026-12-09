@@ -16,7 +16,8 @@ import type { ToolContext } from '../mcp/context.js';
 import { createMcpServer } from '../mcp/server.js';
 import { createOAuthServer, PASSPHRASE_ACCOUNT } from '../oauth/router.js';
 import { TtlCache } from '../cache.js';
-import { type EpgSource, unavailableEpg } from '../epg/types.js';
+import { EpgStore } from '../epg/store.js';
+import type { EpgSource } from '../epg/types.js';
 import { TmdbApi } from '../tmdb/api.js';
 import { defaultToolModules, type ToolModule } from '../tools/index.js';
 import type { Logger } from '../util/logger.js';
@@ -33,7 +34,7 @@ export interface AppDependencies {
   /** Per-account tool call limits. Defaults to one built from the config. */
   callLimiter?: ToolCallLimiter;
   cache?: TtlCache;
-  /** The EPG source. Defaults to one that reports live TV as unavailable (until the store lands). */
+  /** The EPG source. Defaults to an EpgStore syncing the Popcorn EPG through `fetch`. */
   epg?: EpgSource;
 }
 
@@ -42,8 +43,16 @@ export function createApp(config: Config, deps: AppDependencies): Express {
   const toolModules = deps.toolModules ?? defaultToolModules;
   const fetchImpl = deps.fetch ?? globalThis.fetch;
   const cache = deps.cache ?? new TtlCache({ now: deps.now });
-  const epg = deps.epg ?? unavailableEpg;
   const now = deps.now ?? Date.now;
+  // One process-wide store: the guide is public data shared by every caller.
+  const epg =
+    deps.epg ??
+    new EpgStore({
+      fetch: fetchImpl,
+      logger: logger.child({ component: 'epg' }),
+      defaultTvRegion: config.defaults.tvRegion,
+      now,
+    });
   // INTERIM: passphrase sign-ins carry PASSPHRASE_ACCOUNT until TMDb v4 approval replaces them.
   const allowed = allowList(config.allowedUsers);
   const isAllowed = (accountId: string) => accountId === PASSPHRASE_ACCOUNT || allowed(accountId);

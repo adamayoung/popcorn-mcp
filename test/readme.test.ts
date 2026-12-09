@@ -15,10 +15,6 @@ const NOT_YET_BUILT = new Set([
   'recommendations',
   'list_providers',
   'person',
-  'whats_on',
-  'channel_schedule',
-  'find_on_tv',
-  'list_channels',
 ]);
 
 function readmeTools(): string[] {
