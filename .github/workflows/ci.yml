@@ -40,12 +40,15 @@ jobs:
         run: docker build --build-arg GIT_SHA=${{ github.sha }} -t popcorn-mcp:ci .
       - name: Start it and check /healthz
         run: |
-          # Throwaway settings: the server won't start without its OAuth key, passphrase and TMDb token.
+          # Throwaway settings: the server won't start without its OAuth key, TMDb token and an
+          # allowed account. SIGNIN_PASSPHRASE only matters until TMDb sign-in lands; unknown
+          # settings are ignored after that.
           docker run -d --name app -p 3000:3000 \
             -e PUBLIC_URL=http://localhost:3000 \
             -e OAUTH_TOKEN_KEY="$(openssl rand -base64 32)" \
             -e SIGNIN_PASSPHRASE="ci-only-$(openssl rand -hex 8)" \
             -e TMDB_ACCESS_TOKEN=ci-only-not-a-token \
+            -e ALLOWED_USERS=000000000000000000000000 \
             popcorn-mcp:ci
           for i in $(seq 1 20); do
             if body=$(curl -fsS http://127.0.0.1:3000/healthz); then

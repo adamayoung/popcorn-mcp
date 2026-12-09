@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
-# Creates or updates everything tado-mcp runs on. Run it from a clone of the repo, signed
+# Creates or updates everything popcorn-mcp runs on. Run it from a clone of the repo, signed
 # in to the Azure CLI as an Owner of the subscription and to the GitHub CLI as a repo admin:
 #
 #   PLAN_ID=/subscriptions/.../resourceGroups/<rg>/providers/Microsoft.Web/serverfarms/<plan> \
 #   ALERT_EMAIL=you@example.com \
-#   ALLOWED_USERS=you@example.com \
+#   ALLOWED_USERS=<your TMDb v4 account id> \
 #     ./infra/setup.sh
 #
+# The first run asks for the TMDb API Read Access Token (themoviedb.org > Settings > API) without
+# echoing it. Set TMDB_ACCESS_TOKEN in the environment instead to skip the prompt or to replace
+# the stored token later.
+#
 # It:
-#   1. creates the resource group (default rg-tado-mcp, in the plan's region)
+#   1. creates the resource group (default rg-popcorn-mcp, in the plan's region)
 #   2. creates an Entra app registration + service principal for GitHub Actions, with one
 #      federated credential: this repo's "production" environment, using GitHub's
 #      immutable-ID subject (repo:<owner>@<id>/<repo>@<id>:environment:production)
@@ -16,8 +20,8 @@
 #      Analytics, Application Insights uptime test and alert, and Website Contributor for the
 #      GitHub principal on the web app only
 #   4. writes a random "oauth-token-key" into Key Vault if there isn't one (ROTATE=1 replaces it),
-#      and a "signin-passphrase": SIGNIN_PASSPHRASE from the environment if set, otherwise a
-#      random one if there isn't one yet (read it with the command printed at the end)
+#      and the TMDb read token as "tmdb-access-token" (asked for on the first run, replaced when
+#      TMDB_ACCESS_TOKEN is set)
 #   5. creates the GitHub "production" environment (main branch only) and sets the repo
 #      secrets and variables the Deploy workflow reads
 #
@@ -27,13 +31,13 @@
 set -euo pipefail
 
 : "${PLAN_ID:?set PLAN_ID to the resource ID of the existing Linux App Service plan}"
-RESOURCE_GROUP="${RESOURCE_GROUP:-rg-tado-mcp}"
-APP_REG_NAME="${APP_REG_NAME:-tado-mcp-github-deploy}"
+RESOURCE_GROUP="${RESOURCE_GROUP:-rg-popcorn-mcp}"
+APP_REG_NAME="${APP_REG_NAME:-popcorn-mcp-github-deploy}"
 GH_ENVIRONMENT="${GH_ENVIRONMENT:-production}"
 CUSTOM_DOMAIN="${CUSTOM_DOMAIN:-}"
 REPO="${REPO:-$(git remote get-url origin | sed -E 's#\.git$##; s#^.*github\.com[:/]##')}"
 SECRET_NAME="oauth-token-key"
-PASSPHRASE_SECRET="signin-passphrase"
+TMDB_SECRET="tmdb-access-token"
 cd "$(dirname "$0")/.."
 
 retry() { # retry a command while new role assignments propagate
@@ -111,7 +115,12 @@ if [[ -n "$APP_NAME" ]]; then
 else
   params+=("image=ghcr.io/$(tr '[:upper:]' '[:lower:]' <<<"$REPO"):latest")
 fi
-params+=("customDomainBound=$BOUND" "allowedUsers=${ALLOWED_USERS:-}" "oauthRedirectUris=${OAUTH_REDIRECT_URIS:-}")
+# The app refuses to start without an allowed account, so don't deploy one that can't start.
+[[ -n "${ALLOWED_USERS:-}" ]] || {
+  echo "set ALLOWED_USERS to your TMDb v4 account id (24 hex characters; the sign-in page shows it)" >&2
+  exit 1
+}
+params+=("customDomainBound=$BOUND" "allowedUsers=$ALLOWED_USERS" "oauthRedirectUris=${OAUTH_REDIRECT_URIS:-}")
 # The uptime alert waits for a deployed app, so a fresh setup doesn't email about a container
 # that hasn't been pushed yet. ENABLE_ALERT=1 forces it on.
 if [[ -n "${ALERT_EMAIL:-}" && ( -n "$APP_NAME" || "${ENABLE_ALERT:-}" == "1" ) ]]; then
@@ -141,22 +150,28 @@ else
   echo "==> $SECRET_NAME already exists (ROTATE=1 to replace it; that signs everyone out)"
 fi
 
-if [[ -n "${SIGNIN_PASSPHRASE:-}" ]] || ! az keyvault secret show --vault-name "$KEY_VAULT_NAME" --name "$PASSPHRASE_SECRET" --query id -o none 2>/dev/null; then
-  echo "==> Writing $PASSPHRASE_SECRET"
+if [[ -n "${TMDB_ACCESS_TOKEN:-}" ]] || ! az keyvault secret show --vault-name "$KEY_VAULT_NAME" --name "$TMDB_SECRET" --query id -o none 2>/dev/null; then
+  if [[ -z "${TMDB_ACCESS_TOKEN:-}" ]]; then
+    [[ -t 0 ]] || { echo "set TMDB_ACCESS_TOKEN (the TMDb API Read Access Token) for the first run" >&2; exit 1; }
+    read -r -s -p "TMDb API Read Access Token (not shown): " TMDB_ACCESS_TOKEN
+    echo
+  fi
+  # A v4 read token is a JWT; catch a pasted v3 API key or a truncated paste before it ships.
+  [[ "$TMDB_ACCESS_TOKEN" =~ ^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$ ]] || {
+    echo "that doesn't look like a TMDb API Read Access Token (the long one, not the v3 API key)" >&2
+    exit 1
+  }
+  echo "==> Writing $TMDB_SECRET"
   TMP="$(umask 077 && mktemp)"
   trap 'rm -f "$TMP"' EXIT
-  if [[ -n "${SIGNIN_PASSPHRASE:-}" ]]; then
-    [[ ${#SIGNIN_PASSPHRASE} -ge 12 ]] || { echo "SIGNIN_PASSPHRASE must be at least 12 characters" >&2; exit 1; }
-    printf '%s' "$SIGNIN_PASSPHRASE" >"$TMP"
-  else
-    printf '%s' "$(openssl rand -base64 24 | tr '+/' '-_')" >"$TMP"
-  fi
-  retry az keyvault secret set --vault-name "$KEY_VAULT_NAME" --name "$PASSPHRASE_SECRET" \
-    --file "$TMP" --encoding utf-8 --content-type "sign-in passphrase" -o none
+  printf '%s' "$TMDB_ACCESS_TOKEN" >"$TMP"
+  unset TMDB_ACCESS_TOKEN
+  retry az keyvault secret set --vault-name "$KEY_VAULT_NAME" --name "$TMDB_SECRET" \
+    --file "$TMP" --encoding utf-8 --content-type "TMDb API read access token" -o none
   rm -f "$TMP"
   RESTART=1
 else
-  echo "==> $PASSPHRASE_SECRET already exists (set SIGNIN_PASSPHRASE to replace it)"
+  echo "==> $TMDB_SECRET already exists (set TMDB_ACCESS_TOKEN to replace it)"
 fi
 [[ "${RESTART:-}" != "1" ]] || az webapp restart -g "$RESOURCE_GROUP" -n "$APP_NAME" -o none
 
@@ -178,8 +193,7 @@ cat <<EOT
 Done.
   Web app:  $APP_NAME ($(out defaultHostName))
   MCP URL:  $(out mcpUrl)
-  Sign-in passphrase (shown only on your screen; keep it in your password manager):
-    az keyvault secret show --vault-name $KEY_VAULT_NAME --name $PASSPHRASE_SECRET --query value -o tsv
+  Key Vault: $KEY_VAULT_NAME ($SECRET_NAME, $TMDB_SECRET)
 EOT
 if [[ -n "$CUSTOM_DOMAIN" && "$BOUND" != "true" ]]; then
   SUB="${CUSTOM_DOMAIN%%.*}"
