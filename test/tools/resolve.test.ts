@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest';
+import { isTmdbError } from '../../src/tmdb/errors.js';
+import { resolveGenres, resolveProviders } from '../../src/tools/resolve.js';
+import { fixture } from '../fixtures/index.js';
+import { connect } from './harness.js';
+
+async function setup() {
+  const harness = await connect();
+  const { tmdb } = harness;
+  tmdb.state.fixtures.set('GET /3/watch/providers/movie', fixture('tmdb/watch-providers-movie-gb'));
+  tmdb.state.fixtures.set('GET /3/watch/providers/tv', fixture('tmdb/watch-providers-tv-gb'));
+  tmdb.state.fixtures.set('GET /3/genre/movie/list', fixture('tmdb/genre-movie-list'));
+  tmdb.state.fixtures.set('GET /3/genre/tv/list', fixture('tmdb/genre-tv-list'));
+  return harness;
+}
+
+async function invalidMessage(promise: Promise<unknown>): Promise<string> {
+  try {
+    await promise;
+  } catch (error) {
+    if (isTmdbError(error, 'invalid')) return error.message;
+    throw error;
+  }
+  throw new Error('expected an invalid error');
+}
+
+describe('resolveProviders', () => {
+  it('resolves exact names, everyday names and ids', async () => {
+    const { context } = await setup();
+    const result = await resolveProviders(
+      context,
+      ['netflix', 'Disney+', 'Prime', 'iPlayer', 'now', 'apple tv+', 337],
+      'movie',
+      'GB',
+    );
+    expect(result.providers).toEqual([
+      { id: 8, name: 'Netflix' },
+      { id: 337, name: 'Disney Plus' },
+      { id: 9, name: 'Amazon Prime Video' },
+      { id: 38, name: 'BBC iPlayer' },
+      { id: 39, name: 'Now TV' },
+      { id: 350, name: 'Apple TV Plus' },
+    ]);
+    expect(result.tmdbCalls).toBe(1);
+  });
+
+  it('fetches the region list once and caches it', async () => {
+    const { context, tmdb } = await setup();
+    await resolveProviders(context, ['Netflix'], 'tv', 'GB');
+    const again = await resolveProviders(context, ['ITVX'], 'tv', 'GB');
+    expect(again.tmdbCalls).toBe(0);
+    expect(tmdb.state.requests).toEqual(['GET /3/watch/providers/tv?watch_region=GB']);
+  });
+
+  it('accepts an id TMDb does not list, as a number string too', async () => {
+    const { context } = await setup();
+    const result = await resolveProviders(context, ['99999'], 'movie', 'GB');
+    expect(result.providers).toEqual([{ id: 99999, name: '99999' }]);
+  });
+
+  it('rejects an unknown name with the closest matches', async () => {
+    const { context } = await setup();
+    const message = await invalidMessage(resolveProviders(context, ['Netflicks'], 'movie', 'GB'));
+    expect(message).toMatch(/No streaming service called "Netflicks" in GB/);
+    expect(message).toMatch(/Netflix/);
+    expect(message).toMatch(/list_providers/);
+  });
+});
+
+describe('resolveGenres', () => {
+  it('resolves names case-insensitively and accepts ids', async () => {
+    const { context } = await setup();
+    const result = await resolveGenres(context, ['comedy', 'Science Fiction', 27], 'movie');
+    expect(result.genres).toEqual([
+      { id: 35, name: 'Comedy' },
+      { id: 878, name: 'Science Fiction' },
+      { id: 27, name: 'Horror' },
+    ]);
+  });
+
+  it('maps movie genre names onto TV genres', async () => {
+    const { context } = await setup();
+    const result = await resolveGenres(context, ['Science Fiction', 'action', 'sci-fi'], 'tv');
+    expect(result.genres).toEqual([
+      { id: 10765, name: 'Sci-Fi & Fantasy' },
+      { id: 10759, name: 'Action & Adventure' },
+    ]);
+  });
+
+  it('rejects an unknown genre or a genre id of the other type', async () => {
+    const { context } = await setup();
+    expect(await invalidMessage(resolveGenres(context, ['Comdy'], 'movie'))).toMatch(
+      /No movie genre called "Comdy".*Comedy/,
+    );
+    expect(await invalidMessage(resolveGenres(context, [10765], 'movie'))).toMatch(
+      /No movie genre with id 10765/,
+    );
+  });
+});
