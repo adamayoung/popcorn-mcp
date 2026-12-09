@@ -1,0 +1,6 @@
+{
+  "status_message": "Success.",
+  "request_token": "eyJhbGciOiJIUzI1NiJ9.eyJuYmYiOjE1ODY0NzQxMjcsInNjb3BlcyI6WyJwZW5kaW5nX3JlcXVlc3RfdG9rZW4iXSwiZXhwIjoxNTg2NDc1MDI3LCJ2ZXJzaW9uIjoxLCJyZWRpcmVjdF90byI6bnVsbCwiYXVkIjoiYTFiMmMzZDRlNWY2In0.request-token-signature",
+  "success": true,
+  "status_code": 1
+}

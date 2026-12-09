@@ -1,4 +1,5 @@
 import type { Response } from 'express';
+import { TMDB_WEB_URL } from '../tmdb/urls.js';
 
 interface PageContext {
   /** Where the browser goes after a successful sign-in. Shown to the user. */
@@ -6,29 +7,52 @@ interface PageContext {
   clientName?: string;
 }
 
-export interface PassphrasePageOptions extends PageContext {
+export interface SignInPageOptions extends PageContext {
   /** Sealed authorization request, posted back with the form. */
   request: string;
-  error?: string;
 }
 
-/** The sign-in passphrase page (interim, until TMDb v4 approval). */
-export function sendPassphrasePage(
-  res: Response,
-  status: number,
-  options: PassphrasePageOptions,
-): void {
-  setPageHeaders(res, { redirectOrigin: new URL(options.redirectUri).origin });
-  res.status(status).type('html').send(renderPassphrasePage(options));
+/** The sign-in page: one button that goes to TMDb to approve the sign-in. */
+export function sendSignInPage(res: Response, status: number, options: SignInPageOptions): void {
+  // The POST answers with a redirect to TMDb's approval page, and browsers apply form-action to
+  // redirects after a form POST.
+  setPageHeaders(res, { redirectOrigin: new URL(TMDB_WEB_URL).origin });
+  res.status(status).type('html').send(renderSignInPage(options));
 }
 
 /** Sends a plain message page (expired link, rate limited...). */
-export function sendMessagePage(res: Response, status: number, title: string, message: string) {
+export function sendMessagePage(
+  res: Response,
+  status: number,
+  title: string,
+  message: string,
+  extra = '',
+) {
   setPageHeaders(res, {});
   res
     .status(status)
     .type('html')
-    .send(page(title, `<h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p>`));
+    .send(page(title, `<h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p>${extra}`));
+}
+
+/**
+ * Declined, expired, forged and not allowed all look the same. A not-allowed account sees its own
+ * TMDb account id (it just proved it owns it), so the operator can add it to ALLOWED_USERS.
+ */
+export function sendSignInFailedPage(res: Response, accountId?: string): void {
+  const extra =
+    accountId === undefined
+      ? ''
+      : `<p class="small">Your TMDb account id is <code>${escapeHtml(accountId)}</code>. If ` +
+        `this is your server, add it to ALLOWED_USERS and try again.</p>`;
+  sendMessagePage(
+    res,
+    403,
+    "Sign-in didn't complete",
+    "TMDb didn't approve this sign-in, the sign-in link expired, or this TMDb account isn't " +
+      'allowed on this server. Go back to the app you were connecting and start again.',
+    extra,
+  );
 }
 
 function setPageHeaders(res: Response, options: { redirectOrigin?: string; nonce?: string }): void {
@@ -59,24 +83,19 @@ function destination(context: PageContext): string {
         `${context.clientName === undefined ? '' : ` (${escapeHtml(context.clientName)})`}.</p>`;
 }
 
-function errorLine(error: string | undefined): string {
-  return error === undefined ? '' : `<p class="error" role="alert">${escapeHtml(error)}</p>`;
-}
-
-export function renderPassphrasePage(options: PassphrasePageOptions): string {
+export function renderSignInPage(options: SignInPageOptions): string {
   return page(
     'Connect Popcorn',
     `<h1>Connect Popcorn</h1>
-<p>Movies, TV and where to watch them. Enter this server's sign-in passphrase.</p>
+<p>Movies, TV and where to watch them. Sign in with your TMDb account: TMDb asks you to approve
+this server, then sends you back here.</p>
 ${destination(options)}
-${errorLine(options.error)}
 <form method="post" action="login" autocomplete="off">
   <input type="hidden" name="request" value="${escapeHtml(options.request)}">
-  <label for="passphrase">Sign-in passphrase</label>
-  <input id="passphrase" name="passphrase" type="password" autocomplete="current-password"
-    required maxlength="256" autofocus>
-  <button type="submit">Continue</button>
+  <button type="submit" autofocus>Continue to TMDb</button>
 </form>
+<p class="small">This server only reads public movie and TV data. It doesn't keep your TMDb
+sign-in or change anything in your account.</p>
 `,
   );
 }

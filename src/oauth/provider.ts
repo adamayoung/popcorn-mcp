@@ -20,12 +20,14 @@ import { z } from 'zod';
 import { auditAuth } from '../audit/audit.js';
 import { PopcornSession } from '../auth/session.js';
 import type { Logger } from '../util/logger.js';
-import { sendPassphrasePage } from './loginPage.js';
+import { sendSignInPage } from './loginPage.js';
 import { UsedTokens } from './replay.js';
 import { fingerprint, randomId, type TokenSealer } from './sealer.js';
 
 const CODE_TTL_SECONDS = 60;
 const REQUEST_TTL_SECONDS = 15 * 60;
+/** TMDb request tokens last 15 minutes; a sign-in waiting on TMDb approval lasts as long. */
+export const SIGNIN_TTL_SECONDS = 15 * 60;
 const MAX_REDIRECT_URIS = 5;
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
@@ -43,6 +45,11 @@ const RequestPayload = z.object({
   n: z.string().optional(),
   exp: z.number(),
 });
+// A sign-in waiting on TMDb approval: the callback URL's path segment. `n` binds it to the
+// pending cookie that holds TMDb's request token in the same browser.
+const SignInPayload = z.object({ q: RequestPayload, n: z.string().min(1), exp: z.number() });
+// The pending cookie: TMDb's request token, never in a URL.
+const PendingPayload = z.object({ n: z.string().min(1), t: z.string().min(1), exp: z.number() });
 // `sub`: the TMDb v4 account id that approved the sign-in.
 const CodePayload = z.object({
   cid: z.string(),
@@ -85,8 +92,9 @@ export interface PopcornOAuthProviderOptions {
 /**
  * A stateless OAuth 2.1 authorization server for the MCP SDK's `mcpAuthRouter`.
  *
- * Nothing is stored. A registered client's id is its own sealed metadata; authorization codes and
- * tokens are sealed envelopes carrying the signed-in account id and no upstream credentials.
+ * Nothing is stored. A registered client's id is its own sealed metadata; a sign-in waiting on TMDb
+ * travels in the callback URL and a cookie; authorization codes and tokens are sealed envelopes
+ * carrying the TMDb account id and no upstream credentials.
  * A refresh re-checks ALLOWED_USERS, so removing an account ends its access within the access
  * token lifetime.
  */
@@ -166,7 +174,7 @@ export class PopcornOAuthProvider implements OAuthServerProvider {
       n: client.client_name,
       exp: this.#seconds() + REQUEST_TTL_SECONDS,
     };
-    sendPassphrasePage(res, 200, {
+    sendSignInPage(res, 200, {
       request: this.#sealer.seal('request', request),
       redirectUri: request.r,
       clientName: request.n,
@@ -179,6 +187,46 @@ export class PopcornOAuthProvider implements OAuthServerProvider {
     const parsed = RequestPayload.safeParse(this.#sealer.open('request', sealed));
     if (!parsed.success || parsed.data.exp <= this.#seconds()) return undefined;
     return parsed.data;
+  }
+
+  /**
+   * Start waiting on TMDb approval: the sealed state for the callback URL and the nonce that ties
+   * it to the pending cookie.
+   */
+  sealSignIn(request: AuthorizationRequest): { state: string; nonce: string } {
+    const nonce = randomId();
+    const exp = Math.min(request.exp, this.#seconds() + SIGNIN_TTL_SECONDS);
+    const state = this.#sealer.seal('signin', {
+      q: request,
+      n: nonce,
+      exp,
+    } satisfies z.infer<typeof SignInPayload>);
+    return { state, nonce };
+  }
+
+  /** The pending cookie's value: TMDb's request token, sealed and bound to `nonce`. */
+  sealPending(nonce: string, requestToken: string): string {
+    return this.#sealer.seal('pending', {
+      n: nonce,
+      t: requestToken,
+      exp: this.#seconds() + SIGNIN_TTL_SECONDS,
+    } satisfies z.infer<typeof PendingPayload>);
+  }
+
+  /** The sign-in behind a callback URL, or undefined if forged or expired. */
+  openSignIn(state: string): { request: AuthorizationRequest; nonce: string } | undefined {
+    const parsed = SignInPayload.safeParse(this.#sealer.open('signin', state));
+    if (!parsed.success || parsed.data.exp <= this.#seconds()) return undefined;
+    return { request: parsed.data.q, nonce: parsed.data.n };
+  }
+
+  /** TMDb's request token from the pending cookie, if it belongs to this sign-in and is live. */
+  openPending(sealed: string, nonce: string): string | undefined {
+    const parsed = PendingPayload.safeParse(this.#sealer.open('pending', sealed));
+    if (!parsed.success || parsed.data.n !== nonce || parsed.data.exp <= this.#seconds()) {
+      return undefined;
+    }
+    return parsed.data.t;
   }
 
   /** After a successful sign-in: the redirect URL carrying a fresh authorization code. */

@@ -14,11 +14,8 @@ const server = app.listen(config.port, config.host, () => {
     version: SERVER_VERSION,
     revision: process.env.GIT_SHA,
     hostCheck: config.allowedHosts.length > 0,
-    userAllowlist: config.allowedUsers.length > 0,
+    allowedUsers: config.allowedUsers.length,
   });
-  if (config.allowedUsers.length === 0) {
-    logger.warn('ALLOWED_USERS is empty: no TMDb account can sign in');
-  }
 });
 
 server.on('error', (error) => {

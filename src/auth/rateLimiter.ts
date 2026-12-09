@@ -17,8 +17,8 @@ interface Entry {
 /**
  * In-memory, fixed-window counter of failed authentication attempts per client key (IP).
  *
- * Successful requests don't count. Wrong sign-in passphrases and accounts refused by
- * ALLOWED_USERS are recorded here.
+ * Successful requests don't count. Sign-ins TMDb didn't approve, expired or forged sign-in links
+ * and accounts refused by ALLOWED_USERS are recorded here.
  */
 export class FailedAuthLimiter {
   readonly #limit: number;
