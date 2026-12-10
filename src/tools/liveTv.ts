@@ -252,7 +252,20 @@ export const liveTvTools: ToolModule = {
             );
           }
 
-          const paged = pageOf(rows, input.limit, input.page);
+          // A region carries other regions' variants too (BBC One Lon HD 951, BBC Two Wal HD
+          // 968), showing the same programme: list it once, on the lowest number, which comes
+          // first. Channels asked for by name are all answered. Same rule as tvAirings.
+          const seen = new Set<string>();
+          const shown =
+            input.channels !== undefined
+              ? rows
+              : rows.filter((row) => {
+                  const key = `${row.start}|${normalise(row.title)}`;
+                  if (seen.has(key)) return false;
+                  seen.add(key);
+                  return true;
+                });
+          const paged = pageOf(shown, input.limit, input.page);
           return jsonResult(
             {
               at: londonIso(at),
