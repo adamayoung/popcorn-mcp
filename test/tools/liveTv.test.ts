@@ -41,7 +41,8 @@ describe('whats_on', () => {
       asOf: GENERATED_AT,
     });
     const airings = rows(data);
-    expect(airings.map((a) => a.channelNumber)).toEqual(['101', '102', '103', '313', '951']);
+    // BBC One Lon HD (951) shows the same programme as BBC One EMidHD (101): listed once.
+    expect(airings.map((a) => a.channelNumber)).toEqual(['101', '102', '103', '313']);
     expect(airings[0]).toMatchObject({
       channel: 'BBC One EMidHD',
       title: 'Homes Under the Hammer',
@@ -87,6 +88,16 @@ describe('whats_on', () => {
     expect(stillwater.map((a) => `${a.channel} ${a.channelNumber}`)).toEqual(['Film4 HD 313']);
     const now = await call('whats_on', { at: '21:30', channels: ['855'] });
     expect(rows(now.data).map((a) => a.channel)).toEqual(['Film4 HD']);
+  });
+
+  it("lists a showing once when other regions' variants carry it", async () => {
+    const { call } = await setup();
+    const { data } = await call('whats_on', { at: '06:00', until: '23:59', limit: 100 });
+    const keys = rows(data).map((a) => `${a.start} ${a.title}`);
+    expect(keys).toEqual([...new Set(keys)]);
+    // Asked for by name, a regional variant still answers.
+    const london = await call('whats_on', { at: '12:00', channels: ['BBC One Lon'] });
+    expect(rows(london.data).map((a) => a.channelNumber)).toEqual(['951']);
   });
 
   it('wraps a window past midnight and filters by genre name or id', async () => {
@@ -311,7 +322,7 @@ describe('find_on_tv', () => {
   it('keeps to free-to-air channels when asked', async () => {
     const { call } = await setup();
     const on = await call('whats_on', { free_to_air: true });
-    expect(rows(on.data).map((a) => a.channelNumber)).toEqual(['101', '102', '103', '313', '951']);
+    expect(rows(on.data).map((a) => a.channelNumber)).toEqual(['101', '102', '103', '313']);
     const film = await call('find_on_tv', { tmdb_id: 616651, type: 'movie', free_to_air: true });
     expect(film.data.total).toBe(1);
   });
