@@ -80,6 +80,19 @@ describe('channel resolution', () => {
     expect(view.channels(view.region('London'))[0]?.name).toBe('BBC One Lon HD');
   });
 
+  it('keeps one variant of each channel, HD over SD, and keeps timeshifts', () => {
+    const names = (region: string) => view.channels(view.region(region)).map((c) => c.name);
+    // Film4 (855, SD) and Film4 HD (313) carry the same listings: only HD is shown.
+    expect(names('East Midlands HD')).toContain('Film4 HD');
+    expect(names('East Midlands HD')).not.toContain('Film4');
+    // Film4+1 airs an hour later, so it is a channel of its own.
+    expect(names('London')).toEqual(expect.arrayContaining(['Film4 HD', 'Film4+1']));
+    expect(names('London')).not.toContain('Film4');
+    // The SD number still works, as the HD channel.
+    expect(view.channel(em(), '855')).toMatchObject({ name: 'Film4 HD', number: '313' });
+    expect(view.channelBySid(em(), '4045')).toMatchObject({ name: 'Film4 HD' });
+  });
+
   it.each([
     ['101', 'BBC One EMidHD'],
     ['0101', 'BBC R1'],

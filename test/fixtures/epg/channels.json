@@ -233,6 +233,46 @@
       "name": "Film4 HD",
       "sid": "4044",
       "type": "tv"
+    },
+    {
+      "channelNumbers": [
+        {
+          "channelNumber": "855",
+          "regions": [
+            {
+              "bouquet": 4101,
+              "subBouquet": 1
+            },
+            {
+              "bouquet": 4101,
+              "subBouquet": 20
+            }
+          ]
+        }
+      ],
+      "isHD": false,
+      "logoURL": "https://epgstatic.sky.com/epgdata/1.0/newchanlogos/600/600/skychb4045.png",
+      "name": "Film4",
+      "sid": "4045",
+      "type": "tv"
+    },
+    {
+      "channelNumbers": [
+        {
+          "channelNumber": "314",
+          "regions": [
+            {
+              "bouquet": 4101,
+              "subBouquet": 1
+            }
+          ]
+        }
+      ],
+      "isHD": false,
+      "logoURL": "https://epgstatic.sky.com/epgdata/1.0/newchanlogos/600/600/skychb4046.png",
+      "name": "Film4+1",
+      "sid": "4046",
+      "type": "tv"
     }
   ]
 }
