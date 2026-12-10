@@ -175,6 +175,12 @@ async function liveTv(
     if (isEpgError(error, 'unavailable')) {
       return { airings: [], liveTvNote: 'Live TV data is unavailable right now.' };
     }
+    // The configured default region missing from the guide is ours to fix, not the caller's:
+    // streaming still answers. A tv_region the caller gave that is unknown stays an error.
+    if (tvRegion === undefined && isEpgError(error)) {
+      context.logger.warn('default tv region unusable', { kind: error.kind });
+      return { airings: [], liveTvNote: 'Live TV data is unavailable right now.' };
+    }
     throw error;
   }
 }

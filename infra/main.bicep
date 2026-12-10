@@ -141,7 +141,7 @@ resource app 'Microsoft.Web/sites@2024-04-01' = {
       // A public image, so App Service pulls it without registry credentials.
       linuxFxVersion: 'DOCKER|${image}'
       alwaysOn: true
-      // One instance: the EPG store, the TMDb cache, rate limits and refresh replay records
+      // One instance: the EPG store, the TMDb cache, rate limits and used authorization codes
       // all live in memory.
       numberOfWorkers: 1
       healthCheckPath: '/healthz'

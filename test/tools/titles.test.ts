@@ -94,6 +94,23 @@ describe('title_details', () => {
     });
   });
 
+  it('still answers when the default TV region is missing from the guide', async () => {
+    const epg: EpgSource = {
+      airingsFor: () => Promise.reject(new EpgError('invalid', 'Unknown TV region "Narnia"')),
+    };
+    const { call, tmdb } = await connect({ epg });
+    tmdb.state.fixtures.set(MOVIE, fixture('tmdb/movie-550-details'));
+    const result = await call('title_details', { id: 550, type: 'movie' });
+    expect(result.isError).toBeFalsy();
+    expect(result.structuredContent).toMatchObject({
+      nextAirings: [],
+      liveTvNote: 'Live TV data is unavailable right now.',
+    });
+    const asked = await call('title_details', { id: 550, type: 'movie', tv_region: 'Narnia' });
+    expect(asked.isError).toBe(true);
+    expect(textOf(asked)).toMatch(/Unknown TV region/);
+  });
+
   it('says how to recover from an unknown id', async () => {
     const { call } = await connect();
     const result = await call('title_details', { id: 999999, type: 'movie' });

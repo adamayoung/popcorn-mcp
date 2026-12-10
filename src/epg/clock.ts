@@ -67,6 +67,11 @@ export function parseWhen(text: string, now: number): number | undefined {
   return time === undefined ? undefined : londonTime(...dateParts(date), ...time);
 }
 
+/** Whether `text` is a bare clock time ("23:00", "11pm"), with no day. */
+export function isClockTime(text: string): boolean {
+  return parseClock(text.trim().toLowerCase()) !== undefined;
+}
+
 /** "21:00", "9pm", "9:30 pm" -> [hour, minute], or undefined. A bare "9" is not a time. */
 function parseClock(text: string): [number, number] | undefined {
   const clock = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/.exec(text.trim());

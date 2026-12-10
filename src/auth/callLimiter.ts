@@ -30,9 +30,10 @@ interface Counter {
 /**
  * Per-account tool call limits: a safety net against an agent stuck in a loop.
  *
- * Fixed windows per account and window length (e.g. 120 a minute and 1500 an hour). A refused
- * call isn't counted. Accounts are keyed by an opaque hash of the account email, so the email
- * itself is never held in memory between requests. In memory only: a restart resets it.
+ * Fixed windows per account and window length (by default 60 a minute and 600 an hour). A
+ * refused call isn't counted. Accounts are keyed by an opaque hash of the TMDb v4 account id
+ * (`TvSession.accountKey`), so the id itself is never held in memory between requests. In
+ * memory only: a restart resets it.
  */
 export class ToolCallLimiter {
   readonly #windows: readonly CallWindow[];

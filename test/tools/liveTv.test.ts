@@ -99,6 +99,17 @@ describe('whats_on', () => {
     expect(rows(byId.data)).toEqual(rows(data));
   });
 
+  it('reads a day word in `until` from now, like `at`', async () => {
+    const { call } = await setup();
+    const { result, data } = await call('whats_on', {
+      at: 'tomorrow 18:00',
+      until: 'tomorrow 23:00',
+    });
+    expect(result.isError).toBeFalsy();
+    expect(data.at).toBe('2026-12-10T18:00:00+00:00');
+    expect(data.until).toBe('2026-12-10T23:00:00+00:00');
+  });
+
   it('pages results', async () => {
     const { call } = await setup();
     const { data } = await call('whats_on', { at: '06:00', until: '23:59', limit: 10, page: 2 });
@@ -238,9 +249,9 @@ describe('find_on_tv', () => {
     expect(JSON.stringify(audits(lines))).not.toContain('616651');
   });
 
-  it('finds a series by id without a type, soonest first, within the days asked', async () => {
+  it('finds a series by id, soonest first, within the days asked', async () => {
     const { call } = await setup();
-    const all = await call('find_on_tv', { tmdb_id: 1871 });
+    const all = await call('find_on_tv', { tmdb_id: 1871, type: 'tv' });
     const titles = rows(all.data).map((a) => a.title);
     expect(titles.length).toBeGreaterThan(0);
     expect(new Set(titles)).toEqual(new Set(['EastEnders']));
@@ -301,6 +312,13 @@ describe('find_on_tv', () => {
     const { result, text } = await call('find_on_tv', {});
     expect(result.isError).toBe(true);
     expect(text).toMatch(/tmdb_id \(with type\) or query/);
+  });
+
+  it('needs a type with an id, since movie and TV ids overlap', async () => {
+    const { call } = await setup();
+    const { result, text } = await call('find_on_tv', { tmdb_id: 1871 });
+    expect(result.isError).toBe(true);
+    expect(text).toMatch(/`type` is required with tmdb_id/);
   });
 });
 

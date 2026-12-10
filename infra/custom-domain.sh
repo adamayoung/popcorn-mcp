@@ -22,13 +22,12 @@ APP_NAME="${APP_NAME:-$(az webapp list -g "$RESOURCE_GROUP" --query '[0].name' -
 
 DEFAULT_HOST="$(az webapp show -g "$RESOURCE_GROUP" -n "$APP_NAME" --query defaultHostName -o tsv)"
 VERIFICATION_ID="$(az webapp show -g "$RESOURCE_GROUP" -n "$APP_NAME" --query customDomainVerificationId -o tsv)"
-SUB="${DOMAIN%%.*}"
 
 cat <<EOT
 App:   $APP_NAME
-DNS records for $DOMAIN (not proxied, e.g. Cloudflare "DNS only"):
-  CNAME  $SUB          $DEFAULT_HOST
-  TXT    asuid.$SUB    $VERIFICATION_ID
+DNS records for $DOMAIN (full names; not proxied, e.g. Cloudflare "DNS only"):
+  CNAME  $DOMAIN          $DEFAULT_HOST
+  TXT    asuid.$DOMAIN    $VERIFICATION_ID
 
 EOT
 

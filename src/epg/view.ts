@@ -255,19 +255,22 @@ export class EpgView {
 
   /**
    * Programmes on the region's TV channels still on air after `from` and starting before `to`
-   * (epoch seconds), soonest first, with their channel. Radio is left out.
+   * (epoch seconds), soonest first, with their channel. Radio is left out, and so are channels
+   * `keep` refuses: that filter runs before the dedupe, so a free-to-air airing can't lose to a
+   * lower-numbered pay simulcast of the same programme.
    */
   tvAirings(
     region: Region,
     programmes: Iterable<Programme>,
     from: number,
     to: number,
+    keep: (channel: RegionChannel) => boolean = () => true,
   ): { programme: Programme; channel: RegionChannel }[] {
     const found: { programme: Programme; channel: RegionChannel }[] = [];
     for (const programme of programmes) {
       if (programme.end <= from || programme.start >= to) continue;
       const channel = this.channelBySid(region, programme.sid);
-      if (channel === undefined || channel.type !== 'tv') continue;
+      if (channel === undefined || channel.type !== 'tv' || !keep(channel)) continue;
       found.push({ programme, channel });
     }
     found.sort(
@@ -276,7 +279,8 @@ export class EpgView {
     );
     // A region carries other regions' variants too (BBC One EMidHD 101, BBC One Lon HD 951, BBC
     // Two Wales): keep one of each programme, on the lowest number, which sorts first. By title,
-    // not TMDb id, since one variant can be matched and another not.
+    // not TMDb id, since one variant can be matched and another not. Known limit: the same title
+    // starting at the same time on two different channels shows once (nearly always a simulcast).
     const seen = new Set<string>();
     return found.filter(({ programme }) => {
       const key = `${programme.start}|${normalise(programme.title)}`;

@@ -196,12 +196,11 @@ Done.
   Key Vault: $KEY_VAULT_NAME ($SECRET_NAME, $TMDB_SECRET)
 EOT
 if [[ -n "$CUSTOM_DOMAIN" && "$BOUND" != "true" ]]; then
-  SUB="${CUSTOM_DOMAIN%%.*}"
   cat <<EOT
 
-DNS records for $CUSTOM_DOMAIN (not proxied, e.g. Cloudflare "DNS only"), then run
-infra/custom-domain.sh and this script again:
-  CNAME  $SUB          $(out defaultHostName)
-  TXT    asuid.$SUB    $(out customDomainVerificationId)
+DNS records for $CUSTOM_DOMAIN (full names; not proxied, e.g. Cloudflare "DNS only"), then
+run infra/custom-domain.sh and this script again:
+  CNAME  $CUSTOM_DOMAIN          $(out defaultHostName)
+  TXT    asuid.$CUSTOM_DOMAIN    $(out customDomainVerificationId)
 EOT
 fi

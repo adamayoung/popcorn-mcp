@@ -178,7 +178,7 @@ See `.claude/skills/tv-smoke-test/SKILL.md` for running it against a local serve
 ## Sizing
 
 The app runs as a single instance (`numberOfWorkers: 1`): the EPG store (7 days of Sky listings,
-slimmed in memory), the TMDb cache, rate limits and refresh replay records all live in memory. On
+slimmed in memory), the TMDb cache, rate limits and used authorization codes all live in memory. On
 a shared Basic plan, check memory in **Diagnose and solve problems** after the first EPG sync if
 several apps share the plan.
 
