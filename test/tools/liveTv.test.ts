@@ -80,6 +80,15 @@ describe('whats_on', () => {
     expect(rows(data).every((a) => (a.tmdb as Json).type === 'movie')).toBe(true);
   });
 
+  it('lists a film once when Sky has the channel in SD and HD', async () => {
+    const { call } = await setup();
+    const { data } = await call('whats_on', { at: '18:00', until: '23:59', kind: 'film' });
+    const stillwater = rows(data).filter((a) => a.title === 'Stillwater');
+    expect(stillwater.map((a) => `${a.channel} ${a.channelNumber}`)).toEqual(['Film4 HD 313']);
+    const now = await call('whats_on', { at: '21:30', channels: ['855'] });
+    expect(rows(now.data).map((a) => a.channel)).toEqual(['Film4 HD']);
+  });
+
   it('wraps a window past midnight and filters by genre name or id', async () => {
     const { call } = await setup();
     const { data } = await call('whats_on', {
@@ -334,6 +343,14 @@ describe('list_channels', () => {
       hd: true,
     });
     expectNoSecrets([...lines, JSON.stringify(result)]);
+  });
+
+  it('shows one variant of a channel, HD over SD, but keeps +1 channels', async () => {
+    const { call } = await setup();
+    const em = await call('list_channels', { query: 'film4' });
+    expect(em.data.channels).toEqual([{ number: '313', name: 'Film4 HD', hd: true }]);
+    const london = await call('list_channels', { query: 'film4', tv_region: 'London' });
+    expect((london.data.channels as Json[]).map((c) => c.name)).toEqual(['Film4 HD', 'Film4+1']);
   });
 
   it('filters by name and type', async () => {

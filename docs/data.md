@@ -24,7 +24,11 @@ in `adamayoung/popcorn-epg`, not worked around here.
 
 - Sky names are short and regional: "BBC One EMidHD", "BBC One Lon HD", "SkySpMainEvHD",
   "SkySp PL HD", "U&Dave HD", "5 HD".
-- The same channel can have SD and HD entries.
+- The same channel can have SD and HD entries (Film4 855, Film4 HD 313), with the same
+  listings. `EpgView` keeps one per region: one with listings, then HD, then the lowest
+  number. Names match ignoring case, punctuation and a trailing "HD"/"UHD"; "+" counts, so
+  timeshifts (Film4+1, Christmas24+) stay as channels of their own. An SD number still
+  resolves, to the kept channel.
 - A region also carries other regions' variants at high numbers (BBC One Lon HD on 951). So one
   showing appears several times: `tvAirings` keeps the lowest number.
 - `channelNumber` is an opaque string, and radio "0101" is not TV "101".

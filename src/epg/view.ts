@@ -46,6 +46,8 @@ export class EpgView {
   readonly #sidMaps = new Map<string, Map<string, RegionChannel>>();
   readonly #regions = new Map<string, Region>();
   readonly #channelsByRegion = new Map<string, RegionChannel[]>();
+  /** Per region: the kept variant for each hidden one, by `sid:<sid>` and `number:<number>`. */
+  readonly #variants = new Map<string, Map<string, RegionChannel>>();
   readonly #bySid = new Map<string, Programme[]>();
   readonly #byTmdb = new Map<string, Programme[]>();
 
@@ -122,6 +124,36 @@ export class EpgView {
       }
     }
     for (const list of this.#byTmdb.values()) list.sort((a, b) => a.start - b.start);
+
+    // Sky lists many channels twice, SD and HD (Film4 855, Film4 HD 313), so one film showed
+    // twice. Keep one variant per region: one with listings, then HD, then the lowest number.
+    // Timeshift channels (Film4+1, Christmas24+) are separate channels, not variants.
+    const listed = (c: RegionChannel) => (this.#bySid.get(c.sid)?.length ?? 0) > 0;
+    const better = (a: RegionChannel, b: RegionChannel) =>
+      Number(listed(b)) - Number(listed(a)) ||
+      Number(b.hd) - Number(a.hd) ||
+      compareNumbers(a.number, b.number);
+    for (const [key, list] of this.#channelsByRegion) {
+      const best = new Map<string, RegionChannel>();
+      for (const c of list) {
+        const group = variantKey(c);
+        const held = best.get(group);
+        if (held === undefined || better(c, held) < 0) best.set(group, c);
+      }
+      const hidden = new Map<string, RegionChannel>();
+      for (const c of list) {
+        const kept = best.get(variantKey(c));
+        if (kept === undefined || kept === c) continue;
+        hidden.set(`sid:${c.sid}`, kept);
+        hidden.set(`number:${c.number}`, kept);
+      }
+      if (hidden.size === 0) continue;
+      this.#variants.set(key, hidden);
+      this.#channelsByRegion.set(
+        key,
+        list.filter((c) => !hidden.has(`sid:${c.sid}`)),
+      );
+    }
   }
 
   /** True when the last sync failed and this is the last good data. */
@@ -190,7 +222,7 @@ export class EpgView {
 
   // ---- Channels --------------------------------------------------------------------------
 
-  /** The region's channels in number order (TV and radio). */
+  /** The region's channels in number order (TV and radio), one variant of each (HD over SD). */
   channels(region: Region): readonly RegionChannel[] {
     return this.#channelsByRegion.get(region.key) ?? [];
   }
@@ -205,7 +237,9 @@ export class EpgView {
     const text = input.trim();
     const list = this.channels(region);
     if (/^\d{1,5}$/.test(text)) {
-      const byNumber = list.find((c) => c.number === text);
+      const byNumber =
+        list.find((c) => c.number === text) ??
+        this.#variants.get(region.key)?.get(`number:${text}`);
       if (byNumber !== undefined) return byNumber;
       // "5" and "4seven" are names too: only a number that names nothing is an error.
       if (!list.some((c) => compact(c.name).startsWith(text))) {
@@ -243,11 +277,17 @@ export class EpgView {
     );
   }
 
-  /** The channel with this sid in the region, if the region has it. */
+  /**
+   * The channel with this sid in the region, if the region has it. A hidden SD variant answers
+   * as the kept one, so an airing only the SD listing links to TMDb still shows, once.
+   */
   channelBySid(region: Region, sid: string): RegionChannel | undefined {
     let map = this.#sidMaps.get(region.key);
     if (map === undefined) {
       map = new Map(this.channels(region).map((c) => [c.sid, c]));
+      for (const [key, kept] of this.#variants.get(region.key) ?? []) {
+        if (key.startsWith('sid:')) map.set(key.slice(4), kept);
+      }
       this.#sidMaps.set(region.key, map);
     }
     return map.get(sid);
@@ -392,6 +432,19 @@ function sameProgramme(a: Programme, b: Programme | undefined): boolean {
   if (a.season !== b.season || a.episode !== b.episode) return false;
   if (a.tmdb?.type === 'movie') return b.tmdb?.type === 'movie' && a.tmdb.id === b.tmdb.id;
   return a.description !== undefined && a.description === b.description;
+}
+
+/**
+ * Channels with the same key are SD/HD/UHD variants of one channel: "Film4", "Film4 HD" ->
+ * "tv|film4". "+" is kept as a word, so "Film4+1" and "Christmas24+" (timeshifts) stay apart.
+ */
+function variantKey(channel: RegionChannel): string {
+  const name = channel.name
+    .toLowerCase()
+    .replace(/\+/g, 'plus')
+    .replace(/[^a-z0-9]+/g, '')
+    .replace(/u?hd$/, '');
+  return `${channel.type}|${name}`;
 }
 
 /** Channel numbers in Sky's order: shorter first ("101" before "0101"), then as text. */

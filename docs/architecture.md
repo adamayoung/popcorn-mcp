@@ -53,7 +53,8 @@ quirks.
   - schedules per channel, deduped across the day files' midnight overlap, with films that Sky
     split around a filler joined back up;
   - lookups by TMDb id;
-  - `tvAirings`, which collapses regional variants of one showing to the lowest channel number.
+  - `channels`, which keeps one SD/HD variant of each channel (HD first), and `tvAirings`, which
+    collapses regional variants of one showing to the lowest channel number.
 - Streaming tools only see `EpgSource.airingsFor`. The live-TV tools use the whole view through
   `LiveTvSource`. If the EPG is unavailable, streaming answers still come back, with a note.
 
