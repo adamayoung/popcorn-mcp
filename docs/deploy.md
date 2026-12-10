@@ -93,11 +93,11 @@ and loopback URIs are built in. ChatGPT uses that stable URL because the server 
 add that.
 
 Any other client needs its exact https callback in `OAUTH_REDIRECT_URIS`. A refused registration
-answers `redirect_uri not allowed: <uri>`, which names it. Muse (Meta) is one: Meta doesn't
-publish its callback, but Muse is reported to use these (unverified, so they aren't built in):
+answers `redirect_uri not allowed: <uri>`, which names it. Muse (Meta) is one. Meta doesn't
+publish its callback, so it isn't built in, but it's the one the other MCP servers here use:
 
 ```sh
-URIS='https://agent.meta.ai/api/hatch/oauth/callback,https://muse.ai/api/hatch/oauth/callback'
+URIS='https://agent.meta.ai/api/hatch/oauth/callback'
 OAUTH_REDIRECT_URIS="$URIS" PLAN_ID=$PLAN_ID CUSTOM_DOMAIN=tv.example.com ./infra/setup.sh
 ```
 

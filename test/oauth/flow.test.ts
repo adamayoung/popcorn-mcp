@@ -375,10 +375,10 @@ describe('Other OAuth clients (ChatGPT, Muse)', () => {
 
   it('registers Muse (or any client) once its callback is in OAUTH_REDIRECT_URIS, exactly', async () => {
     const s = setup({
-      OAUTH_REDIRECT_URIS: `${MUSE}, https://muse.ai/api/hatch/oauth/callback`,
+      OAUTH_REDIRECT_URIS: `${MUSE}, https://app.example.com/cb`,
     });
     expect((await register(s.app, [MUSE])).status).toBe(201);
-    expect((await register(s.app, ['https://muse.ai/api/hatch/oauth/callback'])).status).toBe(201);
+    expect((await register(s.app, ['https://app.example.com/cb'])).status).toBe(201);
     expect((await register(s.app, [CHATGPT])).status).toBe(201);
     expect((await register(s.app, [`${MUSE}2`])).status).toBe(400);
   });
