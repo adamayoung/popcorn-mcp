@@ -3,7 +3,8 @@ import { genreFilter } from '../../src/epg/genres.js';
 import { cleanTitle } from '../../src/epg/slim.js';
 import { EpgStore } from '../../src/epg/store.js';
 import { isEpgError } from '../../src/epg/types.js';
-import { abbreviates, type EpgView, nameMatches, nameTokens } from '../../src/epg/view.js';
+import type { Programme } from '../../src/epg/slim.js';
+import { abbreviates, EpgView, nameMatches, nameTokens } from '../../src/epg/view.js';
 import { createLogger } from '../../src/util/logger.js';
 import { fakeEpg } from '../fakeEpg.js';
 
@@ -166,5 +167,75 @@ describe('tvAirings', () => {
     const keys = found.map((f) => `${f.programme.start}|${f.programme.title}`);
     expect(new Set(keys).size).toBe(keys.length);
     expect(found.every((f) => f.channel.number === '101')).toBe(true);
+  });
+});
+
+describe('films split around a filler', () => {
+  const H = 3600;
+  const base = 1_796_850_000;
+  const film = { tmdb: { id: 9679, type: 'movie' as const } };
+  const synthetic = (programmes: Programme[]) =>
+    new EpgView({
+      generatedAt: '2026-12-09T09:46:07Z',
+      dates: ['20261211'],
+      regions: { regions: [{ bouquet: 4101, subBouquet: 20, name: 'East Midlands', isHD: true }] },
+      channels: {
+        channels: [
+          {
+            sid: '9',
+            name: 'Great! Action',
+            type: 'tv',
+            channelNumbers: [
+              { channelNumber: '328', regions: [{ bouquet: 4101, subBouquet: 20 }] },
+            ],
+          },
+        ],
+      },
+      days: new Map([['20261211', programmes]]),
+    });
+  const p = (title: string, start: number, end: number, extra: Partial<Programme> = {}) => ({
+    sid: '9',
+    title,
+    start: base + start,
+    end: base + end,
+    ...extra,
+  });
+
+  it('merges the parts of one film and drops the filler between them', () => {
+    const v = synthetic([
+      p('Spy Game', 0, 56 * 60, film),
+      p('This Week Back Then', 56 * 60, 61 * 60),
+      p('Spy Game', 61 * 60, 2 * H + 50 * 60, film),
+      p('Late Film', 2 * H + 50 * 60, 5 * H),
+    ]);
+    expect(v.schedule('9').map((x) => [x.title, x.start - base, x.end - base])).toEqual([
+      ['Spy Game', 0, 2 * H + 50 * 60],
+      ['Late Film', 2 * H + 50 * 60, 5 * H],
+    ]);
+    expect(v.byTmdb('movie', 9679)).toHaveLength(1);
+  });
+
+  it('merges parts with the same description when there is no TMDb id', () => {
+    const v = synthetic([
+      p('A Film', 0, H, { description: 'Same.' }),
+      p('Filler', H, H + 300),
+      p('A Film', H + 300, 2 * H, { description: 'Same.' }),
+    ]);
+    expect(v.schedule('9')).toHaveLength(1);
+  });
+
+  it('leaves back-to-back episodes and long gaps alone', () => {
+    const episodes = synthetic([
+      p('Friends', 0, 1500, { season: 3, episode: 1, description: 'Ross.' }),
+      p('Filler', 1500, 1800),
+      p('Friends', 1800, 3300, { season: 3, episode: 2, description: 'Rachel.' }),
+    ]);
+    expect(episodes.schedule('9')).toHaveLength(3);
+    const apart = synthetic([
+      p('Spy Game', 0, H, film),
+      p('News', H, H + 1800),
+      p('Spy Game', H + 1800, 3 * H, film),
+    ]);
+    expect(apart.schedule('9')).toHaveLength(3);
   });
 });

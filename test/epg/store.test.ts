@@ -200,6 +200,20 @@ describe('EpgStore slimming and indexes', () => {
     expect(view.byTmdb('tv', 1871).every((p) => p.title === 'EastEnders')).toBe(true);
   });
 
+  it('drops a film match on an episode, with the facts it brought', async () => {
+    const { store } = setup();
+    const view = await store.view();
+    expect(view.byTmdb('movie', 2108)).toEqual([]);
+    const breakfast = [...view.all()].filter((p) => p.title === 'Breakfast');
+    expect(breakfast.length).toBeGreaterThan(0);
+    for (const p of breakfast) {
+      expect(p.tmdb).toBeUndefined();
+      expect(p.rating).toBeUndefined();
+      expect(p.certification).toBeUndefined();
+      expect(p.episode).toBeGreaterThan(0);
+    }
+  });
+
   it('finds what is on air at a time, and what is next', async () => {
     const { store } = setup();
     const view = await store.view();

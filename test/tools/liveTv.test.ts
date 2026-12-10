@@ -265,6 +265,29 @@ describe('find_on_tv', () => {
     expect(data.total).toBe(0);
   });
 
+  it('looks from a later time in the same formats as whats_on', async () => {
+    const { call } = await setup();
+    const later = await call('find_on_tv', { tmdb_id: 616651, type: 'movie', from: 'tomorrow' });
+    expect(later.data.total).toBe(0);
+    const tonight = await call('find_on_tv', {
+      tmdb_id: 616651,
+      type: 'movie',
+      from: 'today 8pm',
+    });
+    expect(tonight.data.total).toBe(1);
+    const bad = await call('find_on_tv', { tmdb_id: 616651, type: 'movie', from: 'soonish' });
+    expect(bad.result.isError).toBe(true);
+  });
+
+  it('takes "tomorrow 9pm" in whats_on and "friday 20:00" in channel_schedule', async () => {
+    const { call } = await setup();
+    const on = await call('whats_on', { at: 'tomorrow 9pm' });
+    expect(on.result.isError).toBeFalsy();
+    expect(on.data.at).toBe('2026-12-10T21:00:00+00:00');
+    const schedule = await call('channel_schedule', { channel: 'BBC One', date: 'tomorrow 20:00' });
+    expect(schedule.result.isError).toBeFalsy();
+  });
+
   it('needs an id or a query', async () => {
     const { call } = await setup();
     const { result, text } = await call('find_on_tv', {});

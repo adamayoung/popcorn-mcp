@@ -24,8 +24,25 @@ describe('parseWhen', () => {
     expect(parseWhen('21:00', SUMMER)).toBe(Date.parse('2026-06-10T20:00:00Z'));
   });
 
-  it.each(['9', '25:00', '13pm', 'soon', '21:60'])('rejects %s', (text) => {
-    expect(parseWhen(text, NOW)).toBeUndefined();
+  it.each(['9', '25:00', '13pm', 'soon', '21:60', 'friday soon', 'next week 9pm'])(
+    'rejects %s',
+    (text) => {
+      expect(parseWhen(text, NOW)).toBeUndefined();
+    },
+  );
+
+  it.each([
+    ['tomorrow 9pm', '2026-12-10T21:00:00Z'],
+    ['Tomorrow at 21:30', '2026-12-10T21:30:00Z'],
+    ['friday 20:00', '2026-12-11T20:00:00Z'],
+    ['Friday, 8pm', '2026-12-11T20:00:00Z'],
+    ['friday', '2026-12-11T00:00:00Z'],
+    ['tonight', '2026-12-09T18:00:00Z'],
+    ['tonight 10pm', '2026-12-09T22:00:00Z'],
+    ['today 9am', '2026-12-09T09:00:00Z'],
+    ['2026-12-12 9pm', '2026-12-12T21:00:00Z'],
+  ])('reads a day with a time: %s', (text, iso) => {
+    expect(parseWhen(text, NOW)).toBe(Date.parse(iso));
   });
 });
 
@@ -39,6 +56,11 @@ describe('parseDay', () => {
     ['2026-12-12', '20261212'],
   ])('%s', (text, expected) => {
     expect(parseDay(text, NOW)).toBe(expected);
+  });
+
+  it('takes the day of a day with a time', () => {
+    expect(parseDay('friday 20:00', NOW)).toBe('20261211');
+    expect(parseDay('tomorrow 9pm', NOW)).toBe('20261210');
   });
 
   it('rejects other text', () => {

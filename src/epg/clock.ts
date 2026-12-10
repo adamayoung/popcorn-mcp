@@ -36,46 +36,68 @@ export function isoDate(date: string): string {
 }
 
 /**
- * A time the model asked for: "now", a London clock time today ("21:00", "9pm", "9:30 pm"), or
- * an ISO 8601 date-time (London time when it has no offset). Returns ms since epoch, or
- * undefined when the text isn't a time.
+ * A time the model asked for: "now", a London clock time today ("21:00", "9pm", "9:30 pm"), a
+ * day ("tomorrow", "friday", "tonight" = 18:00, yyyy-MM-dd) with or without a clock time
+ * ("tomorrow 9pm", "friday at 20:00"), or an ISO 8601 date-time (London time when it has no
+ * offset). Returns ms since epoch, or undefined when the text isn't a time.
  */
 export function parseWhen(text: string, now: number): number | undefined {
   const value = text.trim().toLowerCase();
   if (value === '' || value === 'now') return now;
-  const clock = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/.exec(value);
-  if (clock !== null) {
-    let hour = Number(clock[1]);
-    const minute = Number(clock[2] ?? '0');
-    const half = clock[3];
-    if (clock[2] === undefined && half === undefined) return undefined;
-    if (half !== undefined) {
-      if (hour < 1 || hour > 12) return undefined;
-      hour = (hour % 12) + (half === 'pm' ? 12 : 0);
-    }
-    if (hour > 23 || minute > 59) return undefined;
-    return londonTime(...dateParts(londonDate(now)), hour, minute);
-  }
-  const local = /^(\d{4})-(\d{2})-(\d{2})(?:[t ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?)?$/.exec(
-    value,
-  );
+  const clock = parseClock(value);
+  if (clock !== undefined) return londonTime(...dateParts(londonDate(now)), ...clock);
+  const local = /^(\d{4})-(\d{2})-(\d{2})[t ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/.exec(value);
   if (local !== null) {
     const [, y, mo, d, h, mi] = local;
-    return londonTime(Number(y), Number(mo), Number(d), Number(h ?? '0'), Number(mi ?? '0'));
+    return londonTime(Number(y), Number(mo), Number(d), Number(h), Number(mi));
   }
   if (/^\d{4}-\d{2}-\d{2}t\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:z|[+-]\d{2}:\d{2})$/.test(value)) {
     const ms = Date.parse(value.toUpperCase());
     return Number.isNaN(ms) ? undefined : ms;
   }
-  return undefined;
+  // A day, then optionally a clock time: "tomorrow 9pm", "friday, at 20:00", "2026-12-12 9pm".
+  const split = /^(\S+?),?(?:\s+(?:at\s+)?(.+))?$/.exec(value);
+  if (split === null) return undefined;
+  const date = dayOf(split[1] ?? '', now);
+  if (date === undefined) return undefined;
+  if (split[2] === undefined) {
+    return split[1] === 'tonight' ? londonTime(...dateParts(date), 18) : londonMidnight(date);
+  }
+  const time = parseClock(split[2]);
+  return time === undefined ? undefined : londonTime(...dateParts(date), ...time);
+}
+
+/** "21:00", "9pm", "9:30 pm" -> [hour, minute], or undefined. A bare "9" is not a time. */
+function parseClock(text: string): [number, number] | undefined {
+  const clock = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/.exec(text.trim());
+  if (clock === null) return undefined;
+  let hour = Number(clock[1]);
+  const minute = Number(clock[2] ?? '0');
+  const half = clock[3];
+  if (clock[2] === undefined && half === undefined) return undefined;
+  if (half !== undefined) {
+    if (hour < 1 || hour > 12) return undefined;
+    hour = (hour % 12) + (half === 'pm' ? 12 : 0);
+  }
+  if (hour > 23 || minute > 59) return undefined;
+  return [hour, minute];
 }
 
 /**
  * A day the model asked for: "today", "tomorrow", a weekday name (the next one, today included),
- * or `yyyy-MM-dd`. Returns `yyyyMMdd`, or undefined.
+ * or `yyyy-MM-dd`, optionally with a time ("friday 20:00", whose day is used). Returns
+ * `yyyyMMdd`, or undefined.
  */
 export function parseDay(text: string, now: number): string | undefined {
   const value = text.trim().toLowerCase();
+  const day = dayOf(value, now);
+  if (day !== undefined) return day;
+  const when = parseWhen(value, now);
+  return when === undefined || value === 'now' ? undefined : londonDate(when);
+}
+
+/** One day word or date -> `yyyyMMdd`. */
+function dayOf(value: string, now: number): string | undefined {
   const today = londonDate(now);
   if (value === '' || value === 'today' || value === 'tonight') return today;
   if (value === 'tomorrow') return nextDate(today);
