@@ -85,6 +85,25 @@ Vault. It never goes to GitHub, CI, app settings or the deployment history.
 The uptime alert is only created once the app exists (a re-run of `setup.sh`), so a fresh setup
 doesn't email about a container that hasn't been pushed yet.
 
+### Other OAuth clients
+
+Claude's callback, ChatGPT's stable callback (`https://chatgpt.com/connector_platform_oauth_redirect`)
+and loopback URIs are built in. ChatGPT uses that stable URL because the server sends RFC 9207
+`iss`; if its connector page ever shows a `https://chatgpt.com/connector/oauth/<id>` URL instead,
+add that.
+
+Any other client needs its exact https callback in `OAUTH_REDIRECT_URIS`. A refused registration
+answers `redirect_uri not allowed: <uri>`, which names it. Muse (Meta) is one: Meta doesn't
+publish its callback, but Muse is reported to use these (unverified, so they aren't built in):
+
+```sh
+URIS='https://agent.meta.ai/api/hatch/oauth/callback,https://muse.ai/api/hatch/oauth/callback'
+OAUTH_REDIRECT_URIS="$URIS" PLAN_ID=$PLAN_ID CUSTOM_DOMAIN=tv.example.com ./infra/setup.sh
+```
+
+Give the full list each time: it replaces the old one. Clients register by DCR; CIMD isn't
+advertised.
+
 ### First deploy and making the image public
 
 Merge to `main` (or run Deploy by hand). New ghcr.io packages start private, so the first run

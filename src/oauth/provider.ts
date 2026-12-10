@@ -143,7 +143,7 @@ export class TvOAuthProvider implements OAuthServerProvider {
     };
   }
 
-  /** Claude's hosted callback (and any configured extras) exactly, or any loopback port/path. */
+  /** Claude's and ChatGPT's hosted callbacks (and any configured extras) exactly, or any loopback port/path. */
   isAllowedRedirectUri(uri: string): boolean {
     if (this.#redirectUris.includes(uri)) return true;
     if (uri.length > 512 || !URL.canParse(uri)) return false;

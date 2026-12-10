@@ -55,6 +55,12 @@ The MCP URL is `PUBLIC_URL/mcp`, e.g. `https://tv.example.com/mcp`.
 
 - **Claude.ai, Desktop and mobile:** Settings → Connectors → **Add custom connector**, paste the
   URL, then **Connect** and sign in.
+- **ChatGPT:** turn on developer mode (Settings, under Apps or Connectors → Advanced), create a
+  connector with the URL and OAuth, then sign in. ChatGPT registers itself; its callback is built
+  in.
+- **Muse (Meta):** ask Muse to create a custom connector for the URL (Streamable HTTP, OAuth with
+  dynamic client registration), then sign in. Muse's callback isn't built in: the operator adds
+  it to `OAUTH_REDIRECT_URIS` first (see [docs/deploy.md](docs/deploy.md#other-oauth-clients)).
 - **Claude Code:**
 
   ```sh
@@ -72,17 +78,17 @@ shows your account id so the operator can add it. Sessions last 30 days before y
 
 See [`.env.example`](.env.example) for every setting. The main ones:
 
-| Variable                                      | Purpose                                                         |
-| --------------------------------------------- | --------------------------------------------------------------- |
-| `PUBLIC_URL`                                  | The origin clients use; the MCP URL is `PUBLIC_URL/mcp`.        |
-| `OAUTH_TOKEN_KEY`                             | Secret. 32 random bytes, base64. Seals every token.             |
-| `TMDB_ACCESS_TOKEN`                           | Secret. The TMDb API Read Access Token every TMDb call uses.    |
-| `ALLOWED_USERS`                               | Required. TMDb v4 account ids (24 hex characters) allowed in.   |
-| `DEFAULT_REGION` / `_LANGUAGE` / `_TV_REGION` | Defaults: `GB`, `en-GB`, `East Midlands HD`.                    |
-| `ALLOWED_HOSTS`                               | Host headers accepted on `/mcp` (DNS rebinding protection).     |
-| `READ_CALLS_PER_MINUTE` / `_HOUR`             | Per-account tool call limits (60 / 600).                        |
-| `TRUST_PROXY`                                 | `loopback` or a hop count (`1` on Azure App Service).           |
-| `OAUTH_REDIRECT_URIS`                         | Extra https redirect URIs (Claude's and loopback are built in). |
+| Variable                                      | Purpose                                                                    |
+| --------------------------------------------- | -------------------------------------------------------------------------- |
+| `PUBLIC_URL`                                  | The origin clients use; the MCP URL is `PUBLIC_URL/mcp`.                   |
+| `OAUTH_TOKEN_KEY`                             | Secret. 32 random bytes, base64. Seals every token.                        |
+| `TMDB_ACCESS_TOKEN`                           | Secret. The TMDb API Read Access Token every TMDb call uses.               |
+| `ALLOWED_USERS`                               | Required. TMDb v4 account ids (24 hex characters) allowed in.              |
+| `DEFAULT_REGION` / `_LANGUAGE` / `_TV_REGION` | Defaults: `GB`, `en-GB`, `East Midlands HD`.                               |
+| `ALLOWED_HOSTS`                               | Host headers accepted on `/mcp` (DNS rebinding protection).                |
+| `READ_CALLS_PER_MINUTE` / `_HOUR`             | Per-account tool call limits (60 / 600).                                   |
+| `TRUST_PROXY`                                 | `loopback` or a hop count (`1` on Azure App Service).                      |
+| `OAUTH_REDIRECT_URIS`                         | Extra https redirect URIs (Claude's, ChatGPT's and loopback are built in). |
 
 The TMDb token comes from themoviedb.org → Settings → API ("API Read Access Token", not the v3
 API key). It is never logged or returned by a tool.
