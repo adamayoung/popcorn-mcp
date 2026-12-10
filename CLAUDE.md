@@ -4,7 +4,8 @@ Read-only MCP server for movies, TV and where to watch them in the UK, served ov
 Streamable HTTP transport. TypeScript, ESM, Node >= 22, official `@modelcontextprotocol/sdk`,
 Express 5, zod 4, vitest. Modelled on `adamayoung/tado-mcp`. Data: TMDb (v3, the server's read
 token) and the Popcorn EPG (`https://epg.adam-young.co.uk`, static JSON, no auth). `README.md` has
-the user-facing docs; `docs/deploy.md` the Azure setup.
+the user-facing docs; `docs/architecture.md` how the parts fit, `docs/data.md` the upstream data
+quirks (read it before touching matching or the EPG), `docs/deploy.md` the Azure setup.
 
 ## Commands
 
@@ -53,18 +54,29 @@ Node 22 and 24, and builds and starts the Docker image. `deploy.yml` pushes
 
 ```
 src/index.ts          entry: loadConfig, logger, listen, graceful shutdown
-src/config.ts         env vars, validated with zod (PUBLIC_URL, OAUTH_TOKEN_KEY, TMDB_ACCESS_TOKEN required)
-src/http/app.ts       Express: /healthz, POST /mcp, request log, wiring
+src/config.ts         env vars, validated with zod (PUBLIC_URL, OAUTH_TOKEN_KEY, TMDB_ACCESS_TOKEN,
+                      ALLOWED_USERS required; DEFAULT_* for region, language, TV region)
+src/http/app.ts       Express: /healthz, POST /mcp, request log, wiring (EpgStore, allow list)
 src/auth/             middleware.ts (bearer only), session.ts (TvSession), allowList.ts, limiters
-src/oauth/            stateless OAuth server (sealer, provider, router, login page, replay)
-src/tmdb/             api.ts (TmdbApi: GET, one 429 retry), errors.ts, urls.ts
-src/epg/              types.ts (Airing, EpgSource, EpgError: the contract), the EPG store
+src/oauth/            stateless OAuth server; TMDb v4 user approval gates sign-in (tmdbAuth.ts)
+src/audit/            one audit line per tool call
+src/tmdb/             api.ts (TmdbApi: GET, one 429 retry), errors.ts, urls.ts (bases, attribution)
+src/epg/              types.ts (Airing, EpgSource, EpgError: the contract the tools use)
+                      store.ts (manifest sync, ETags), upstream.ts (raw shapes), slim.ts (lean
+                      Programme, film-match guard), view.ts (regions, channels, schedules, split
+                      films joined, regional dedupe), clock.ts (parseWhen/parseDay: "tomorrow
+                      9pm"), genres.ts, freeToAir.ts (FREE_TO_AIR_CHANNELS)
 src/cache.ts          TtlCache: shared in-memory cache of TMDb answers, lifetimes per CacheKind
 src/time.ts           Europe/London formatting
 src/mcp/              context.ts (ToolContext), server.ts (instructions; rate limits + audit wrapper)
 src/tools/            index.ts (module order = README order), result.ts, shared.ts (inputs, cached(),
-                      titleSummary()), one module per area
+                      titleSummary()), resolve.ts (provider/genre names -> ids, aliases),
+                      myServices.ts (MY_SERVICES, my_services filter), one module per area
+scripts/smoke.ts      opt-in live smoke run of every tool
 test/                 mirrors src; test/tools/harness.ts connects an MCP client in memory
+docs/                 architecture.md (how it fits together), data.md (TMDb and EPG quirks),
+                      deploy.md (Azure)
+.claude/skills/       add-mcp-tool, tv-smoke-test, triage-test-report, refresh-curated-lists
 ```
 
 ## How tools are built
@@ -91,3 +103,29 @@ details)`; `details` are audit facts (counts, `tmdbCalls`). Never queries or ids
 - Private class state uses `#fields`. Short doc comments explain why, not what.
 - TypeScript is pinned to `~6.0` because typescript-eslint doesn't support 7 yet. Don't bump it.
 - Public repo: no personal data. Use placeholders such as `mcp.example.com`.
+
+## Where a fix belongs
+
+The EPG is published by a separate project, `adamayoung/popcorn-epg`. Fix in tv-mcp what is
+about presenting or querying data (dedupe, joining split films, name matching, filters, time
+parsing). Fix in popcorn-epg what is wrong in the data itself: TMDb matches (a generic title
+matched to a film), titles Sky cut short and continued in the description, odd season/episode
+numbers, a stale manifest. tv-mcp may add a defensive guard (see `slim.ts`), but say in the PR
+that the root cause is upstream. The `triage-test-report` skill walks through this.
+
+## Curated lists
+
+`MY_SERVICES` (`src/tools/myServices.ts`, TMDb GB provider ids), `FREE_TO_AIR_CHANNELS`
+(`src/epg/freeToAir.ts`) and `PROVIDER_ALIASES` (`src/tools/resolve.ts`) are hand-kept. TMDb
+renames and re-ids providers (All 4 became "Channel 4" 103, My5 became "5" 333), so check ids
+against a live `list_providers` answer, never from memory. Use the `refresh-curated-lists` skill.
+
+## Workflow
+
+- Work on a branch, open a PR against `main`, and squash-merge (the repo allows squash only) once
+  CI is green. `npm run check` before every push.
+- Write the failing test first for every fix, including bugs from a test report.
+- Keep the README tools table, `scripts/smoke.ts` `CASES` and the tool registration order in
+  step; `test/readme.test.ts` and the smoke run check them.
+- No live TMDb token exists in cloud sessions: TMDb fixtures come from the TMDb Swift package
+  (`adamayoung/TMDb`, `Tests/TMDbTests/Resources/json`) or the OpenAPI spec's examples, trimmed.

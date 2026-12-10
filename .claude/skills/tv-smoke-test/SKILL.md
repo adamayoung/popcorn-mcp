@@ -16,7 +16,7 @@ It needs a TMDb API Read Access Token and outbound access to `api.themoviedb.org
 developer's own machine (a Remote Control session or a local terminal), or against the deployed
 server, which has its token in Key Vault.
 
-Sign-in opens a browser (TMDb's approval page, or the interim passphrase page). Without a
+Sign-in opens a browser (TMDb's approval page). Without a
 browser, pass an access token in `MCP_ACCESS_TOKEN` instead.
 
 ## Secrets
