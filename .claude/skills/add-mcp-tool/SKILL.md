@@ -71,13 +71,17 @@ server.registerTool(
   a page well under 10 KB. Optional fields are omitted, not null.
 - Audit `details` are counts and `tmdbCalls`, never queries or ids.
 - A new module goes in `src/tools/index.ts`; module order is README order.
+- A tool that lists titles should consider taking `...myServicesInputs` and answering through
+  `filteredPage` / `filteredResult` (`src/tools/myServices.ts`), like trending and search.
+- Time inputs go through `parseWhen` / `parseDay` (`src/epg/clock.ts`), so every tool takes
+  the same formats ("tomorrow 9pm", "friday 20:00").
 - If the tool changes what the server can do overall, check the instructions in
   `src/mcp/server.ts` still read true.
 
 ## 4. README and smoke
 
-- Add a row to the tools table in `README.md`, in registration order, and remove the name from
-  `NOT_YET_BUILT` in `test/readme.test.ts` if it's there.
+- Add a row to the tools table in `README.md`, in registration order, and bump the tool count in
+  `test/readme.test.ts`.
 - Add one real call for the tool to `CASES` in `scripts/smoke.ts`, in the same order. The smoke
   run fails if a registered tool has no case.
 
