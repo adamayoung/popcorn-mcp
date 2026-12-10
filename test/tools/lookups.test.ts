@@ -60,7 +60,7 @@ describe('list_providers', () => {
       fixture('tmdb/watch-providers-movie-gb'),
     );
     tmdb.state.fixtures.set('GET /3/watch/providers/tv', fixture('tmdb/watch-providers-tv-gb'));
-    const result = await call('list_providers', {});
+    const result = await call('list_providers', { limit: 200 });
     expect(result.isError).toBeFalsy();
     expect([...tmdb.state.requests].sort()).toEqual([
       'GET /3/watch/providers/movie?watch_region=GB',
@@ -84,7 +84,6 @@ describe('list_providers', () => {
     expect(ids).toContain(224); // movie only: BFI Player
     expect(ids).toContain(137); // TV only: UKTV Play
     expect(data.providers.find((p) => p.id === 1853)?.name).toBe('Paramount Plus Apple TV Channel');
-    expect(JSON.stringify(data).length).toBeLessThan(10_000);
 
     await call('list_providers', {});
     expect(tmdb.state.calls).toBe(2);
@@ -100,5 +99,33 @@ describe('list_providers', () => {
     const result = await call('list_providers', { type: 'tv', region: 'us' });
     expect(tmdb.state.requests).toEqual(['GET /3/watch/providers/tv?watch_region=US']);
     expect(result.structuredContent).toMatchObject({ region: 'US', type: 'tv' });
+  });
+
+  it('pages the list and filters by name', async () => {
+    const { call, tmdb } = await connect();
+    tmdb.state.fixtures.set(
+      'GET /3/watch/providers/movie',
+      fixture('tmdb/watch-providers-movie-gb'),
+    );
+    tmdb.state.fixtures.set('GET /3/watch/providers/tv', fixture('tmdb/watch-providers-tv-gb'));
+    type Page = {
+      providers: { id: number; name: string }[];
+      page: number;
+      totalPages: number;
+      total: number;
+    };
+    const first = (await call('list_providers', {})).structuredContent as Page;
+    expect(first.providers).toHaveLength(30);
+    expect(first).toMatchObject({ page: 1 });
+    expect(first.total).toBeGreaterThan(30);
+    const second = (await call('list_providers', { page: 2, limit: 10 })).structuredContent as Page;
+    expect(second.providers).toHaveLength(10);
+    expect(second.providers[0]).toEqual(first.providers[10]);
+    const paramount = (await call('list_providers', { query: 'paramount' }))
+      .structuredContent as Page;
+    expect(paramount.providers.length).toBeGreaterThan(0);
+    expect(paramount.providers.every((p) => /paramount/i.test(p.name))).toBe(true);
+    expect(paramount.total).toBe(paramount.providers.length);
+    expect(tmdb.state.calls).toBe(2);
   });
 });

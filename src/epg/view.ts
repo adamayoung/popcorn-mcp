@@ -264,10 +264,19 @@ export class EpgView {
       if (channel === undefined || channel.type !== 'tv') continue;
       found.push({ programme, channel });
     }
-    return found.sort(
+    found.sort(
       (a, b) =>
         a.programme.start - b.programme.start || compareNumbers(a.channel.number, b.channel.number),
     );
+    // A region carries other regions' variants too (BBC One EMidHD 101, BBC One Lon HD 951):
+    // keep one of each programme, on the lowest number, which sorts first.
+    const seen = new Set<string>();
+    return found.filter(({ programme }) => {
+      const key = `${programme.start}|${programme.tmdb?.id ?? ''}|${normalise(programme.title)}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
   }
 
   // ---- Programmes ------------------------------------------------------------------------
@@ -341,6 +350,22 @@ export function compareNumbers(a: string, b: string): number {
 /** A name with case, punctuation, spaces and a trailing "HD" removed: "BBC One EMidHD" -> "bbconeemid". */
 export function compact(name: string): string {
   return normalise(name).replace(/ /g, '').replace(/hd$/, '');
+}
+
+/**
+ * A list_channels filter: the compact query inside the name ("bbc one", "film"), or two or more
+ * query words that the name's leading words abbreviate ("sky sports" -> "SkySp PL HD").
+ */
+export function nameMatches(name: string, query: string): boolean {
+  const wanted = compact(query);
+  if (wanted !== '' && channelKeys(name).some((key) => key.includes(wanted))) return true;
+  const words = nameTokens(query);
+  if (words.length < 2) return false;
+  const tokens = nameTokens(name);
+  for (let n = 1; n <= tokens.length; n += 1) {
+    if (abbreviates(tokens.slice(0, n), words)) return true;
+  }
+  return false;
 }
 
 /** A channel name's match keys: compact, and without UKTV's "U&" ("U&Dave HD" -> "dave"). */

@@ -3,7 +3,7 @@ import { genreFilter } from '../../src/epg/genres.js';
 import { cleanTitle } from '../../src/epg/slim.js';
 import { EpgStore } from '../../src/epg/store.js';
 import { isEpgError } from '../../src/epg/types.js';
-import { abbreviates, type EpgView, nameTokens } from '../../src/epg/view.js';
+import { abbreviates, type EpgView, nameMatches, nameTokens } from '../../src/epg/view.js';
 import { createLogger } from '../../src/util/logger.js';
 import { fakeEpg } from '../fakeEpg.js';
 
@@ -139,5 +139,32 @@ describe("Sky's abbreviated channel names", () => {
     ['SkySp F1 HD', 'Sky Sports Premier League', false],
   ])('%s abbreviates "%s": %s', (name, query, expected) => {
     expect(abbreviates(nameTokens(name), nameTokens(query))).toBe(expected);
+  });
+});
+
+describe('nameMatches (list_channels query)', () => {
+  it.each([
+    ['SkySp PL HD', 'sky sports', true],
+    ['SkySpMainEvHD', 'Sky Sports', true],
+    ['SkySpMainEvHD', 'sky sports main', true],
+    ['Sky News HD', 'sky sports', false],
+    ['BBC One EMidHD', 'bbc one', true],
+    ['BBC One EMidHD', 'emid', true],
+    ['5 HD', '5star', false],
+    ['Film4 HD', 'film', true],
+  ])('%s matches "%s": %s', (name, query, expected) => {
+    expect(nameMatches(name, query)).toBe(expected);
+  });
+});
+
+describe('tvAirings', () => {
+  it('keeps one of the same programme on regional variants, the lowest number', () => {
+    const region = view.region('4101:20');
+    const programmes = view.byTmdb('tv', 1871);
+    const found = view.tvAirings(region, programmes, 0, Number.MAX_SAFE_INTEGER);
+    expect(found.length).toBeGreaterThan(0);
+    const keys = found.map((f) => `${f.programme.start}|${f.programme.title}`);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(found.every((f) => f.channel.number === '101')).toBe(true);
   });
 });
