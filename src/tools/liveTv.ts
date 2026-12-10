@@ -5,7 +5,7 @@ import { normalise, type Programme } from '../epg/slim.js';
 import { isLiveTvSource } from '../epg/store.js';
 import { type Airing, EpgError } from '../epg/types.js';
 import type { EpgView, Region, RegionChannel } from '../epg/view.js';
-import { compact } from '../epg/view.js';
+import { nameMatches } from '../epg/view.js';
 import type { ToolContext } from '../mcp/context.js';
 import { londonIso } from '../time.js';
 import { jsonResult, READ_ONLY, runTool } from './result.js';
@@ -408,7 +408,10 @@ export const liveTvTools: ToolModule = {
             .min(1)
             .max(64)
             .optional()
-            .describe('Only channels whose name contains this ("sky sports", "film").'),
+            .describe(
+              'Only channels whose name contains this ("film"), or that Sky abbreviates from ' +
+                'it ("sky sports" finds "SkySp PL HD").',
+            ),
           regions: z
             .boolean()
             .default(false)
@@ -446,11 +449,10 @@ export const liveTvTools: ToolModule = {
             );
           }
           const { view, region } = await liveView(context, input.tv_region);
-          const query = input.query === undefined ? undefined : compact(input.query);
           const channels = view
             .channels(region)
             .filter((c) => c.type === input.type)
-            .filter((c) => query === undefined || compact(c.name).includes(query))
+            .filter((c) => input.query === undefined || nameMatches(c.name, input.query))
             .map((c) => ({ number: c.number, name: c.name, ...(c.hd ? { hd: true } : {}) }));
           const paged = pageOf(channels, input.limit, input.page);
           return jsonResult(

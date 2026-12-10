@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { compact } from '../epg/view.js';
 import { JUSTWATCH_ATTRIBUTION } from '../tmdb/urls.js';
 import { genreList, type Named, providerList, type Provider } from './resolve.js';
 import { jsonResult, READ_ONLY, runTool } from './result.js';
@@ -23,10 +24,24 @@ export const lookupTools: ToolModule = {
             .default('both')
             .describe('Services carrying movies, TV, or both (the default).'),
           region: regionInput,
+          query: z
+            .string()
+            .min(1)
+            .max(64)
+            .optional()
+            .describe('Only services whose name contains this ("paramount", "channel").'),
+          limit: z
+            .number()
+            .int()
+            .min(1)
+            .max(200)
+            .default(30)
+            .describe('Services per page (default 30, most prominent first).'),
+          page: z.number().int().min(1).max(20).default(1).describe('Results page, from 1.'),
         },
         annotations: READ_ONLY,
       },
-      ({ type, region }) =>
+      ({ type, region, query, limit, page }) =>
         runTool(context, 'list_providers', async () => {
           const country = region ?? context.defaults.region;
           const types = type === 'both' ? (['movie', 'tv'] as const) : ([type] as const);
@@ -40,19 +55,25 @@ export const lookupTools: ToolModule = {
               }
             }
           }
-          const providers: Named[] = [...merged.values()]
+          const wanted = query === undefined ? '' : compact(query);
+          const all: Named[] = [...merged.values()]
+            .filter((p) => compact(p.name).includes(wanted))
             .sort((a, b) => a.priority - b.priority)
-            .map(({ id, name }) => ({ id, name }));
+            .map(({ id, name }) => ({ id, name: name.trim() }));
+          const providers = all.slice((page - 1) * limit, page * limit);
           const oldest = lists.reduce((a, b) => (b.asOf < a.asOf ? b : a));
           return jsonResult(
             {
               region: country,
               type,
               providers,
+              page,
+              totalPages: Math.max(1, Math.ceil(all.length / limit)),
+              total: all.length,
               attribution: JUSTWATCH_ATTRIBUTION,
               asOf: asOf(oldest),
             },
-            { count: providers.length, tmdbCalls: tmdbCalls(...lists) },
+            { count: providers.length, total: all.length, tmdbCalls: tmdbCalls(...lists) },
           );
         }),
     );
