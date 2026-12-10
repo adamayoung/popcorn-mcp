@@ -31,7 +31,10 @@ describe('loadConfig', () => {
     expect(config.oauth).not.toHaveProperty('signInPassphrase');
     expect(config.oauth.accessTokenTtlSeconds).toBe(3600);
     expect(config.oauth.refreshTokenTtlSeconds).toBe(30 * 86_400);
-    expect(config.oauth.redirectUris).toEqual(['https://claude.ai/api/mcp/auth_callback']);
+    expect(config.oauth.redirectUris).toEqual([
+      'https://claude.ai/api/mcp/auth_callback',
+      'https://chatgpt.com/connector_platform_oauth_redirect',
+    ]);
   });
 
   it('requires the TMDb token, without echoing an unresolved one', () => {

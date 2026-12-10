@@ -10,6 +10,8 @@ import { ACCOUNT_ID, fakeTmdbAuth, REQUEST_TOKEN, USER_ACCESS_TOKEN } from './fa
 const BASE = 'https://mcp.example.com';
 const RESOURCE = `${BASE}/mcp`;
 const CLAUDE = 'https://claude.ai/api/mcp/auth_callback';
+const CHATGPT = 'https://chatgpt.com/connector_platform_oauth_redirect';
+const MUSE = 'https://agent.meta.ai/api/hatch/oauth/callback';
 const KEY = randomBytes(32).toString('base64');
 const MCP_HEADERS = { Accept: 'application/json, text/event-stream' };
 const OTHER_ACCOUNT = 'aaaaaaaaaaaaaaaaaaaaaaaa';
@@ -53,7 +55,11 @@ async function register(app: App, redirectUris = [CLAUDE]) {
   });
 }
 
-function authorizeQuery(clientId: string, challenge: string) {
+function authorizeQuery(
+  clientId: string,
+  challenge: string,
+  overrides: Record<string, string> = {},
+) {
   return {
     response_type: 'code',
     client_id: clientId,
@@ -62,6 +68,7 @@ function authorizeQuery(clientId: string, challenge: string) {
     code_challenge_method: 'S256',
     state: 'xyz',
     resource: RESOURCE,
+    ...overrides,
   };
 }
 
@@ -340,5 +347,78 @@ describe('OAuth sign-in with TMDb v4 approval', () => {
     const res = await request(s.app).post('/mcp').set(MCP_HEADERS).send(rpc('tools/list'));
     expect(res.status).toBe(401);
     expect(res.headers['www-authenticate']).toContain('resource_metadata=');
+  });
+});
+
+describe('Other OAuth clients (ChatGPT, Muse)', () => {
+  it('advertises RFC 9207 iss, so ChatGPT uses its stable callback', async () => {
+    const s = setup();
+    const res = await request(s.app).get('/.well-known/oauth-authorization-server');
+    expect(res.status).toBe(200);
+    expect(res.body.authorization_response_iss_parameter_supported).toBe(true);
+    expect(res.body.code_challenge_methods_supported).toContain('S256');
+    expect(res.body.registration_endpoint).toBe(`${BASE}/register`);
+  });
+
+  it("registers ChatGPT's callback out of the box, and lookalikes never", async () => {
+    const s = setup();
+    expect((await register(s.app, [CHATGPT])).status).toBe(201);
+    for (const uri of [
+      'https://chatgpt.com.evil.example/connector_platform_oauth_redirect',
+      'https://chatgpt.com/connector_platform_oauth_redirect/x',
+      'http://chatgpt.com/connector_platform_oauth_redirect',
+      MUSE,
+    ]) {
+      expect((await register(s.app, [uri])).status, uri).toBe(400);
+    }
+  });
+
+  it('registers Muse (or any client) once its callback is in OAUTH_REDIRECT_URIS, exactly', async () => {
+    const s = setup({
+      OAUTH_REDIRECT_URIS: `${MUSE}, https://muse.ai/api/hatch/oauth/callback`,
+    });
+    expect((await register(s.app, [MUSE])).status).toBe(201);
+    expect((await register(s.app, ['https://muse.ai/api/hatch/oauth/callback'])).status).toBe(201);
+    expect((await register(s.app, [CHATGPT])).status).toBe(201);
+    expect((await register(s.app, [`${MUSE}2`])).status).toBe(400);
+  });
+
+  it('sends iss on error redirects too', async () => {
+    const s = setup();
+    const client = (await register(s.app)).body.client_id as string;
+    const res = await request(s.app)
+      .get('/authorize')
+      .query(authorizeQuery(client, pkce().challenge, { resource: 'https://other.example/mcp' }));
+    expect(res.status).toBe(302);
+    const location = new URL(res.headers.location as string);
+    expect(location.searchParams.get('error')).toBe('invalid_target');
+    expect(location.searchParams.get('iss')).toBe(`${BASE}/`);
+  });
+
+  it('accepts the bare origin as the resource, as some clients send', async () => {
+    const s = setup();
+    const client = (await register(s.app)).body.client_id as string;
+    for (const resource of [BASE, `${BASE}/`, `${RESOURCE}/`]) {
+      const res = await request(s.app)
+        .get('/authorize')
+        .query(authorizeQuery(client, pkce().challenge, { resource }));
+      expect(res.status, resource).toBe(200);
+    }
+  });
+
+  it('takes the client_id from a Basic header (client_secret_basic clients)', async () => {
+    const s = setup();
+    const started = await start(s);
+    s.tmdb.approve();
+    const back = await callback(s, started.callback, started.cookie);
+    const code = new URL(back.headers.location as string).searchParams.get('code');
+    const res = await request(s.app)
+      .post('/token')
+      .type('form')
+      .set('Authorization', `Basic ${Buffer.from(`${started.client}:unused`).toString('base64')}`)
+      .send({ grant_type: 'authorization_code', code, code_verifier: started.verifier });
+    expect(res.status).toBe(200);
+    expect(res.body.token_type).toBe('Bearer');
+    expectNoSecretsIn(s, res.text);
   });
 });

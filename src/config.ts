@@ -52,6 +52,14 @@ const EnvSchema = z.object({
 
 /** Where Claude's hosted apps (claude.ai, Desktop, mobile, Cowork) send the OAuth response. */
 export const CLAUDE_REDIRECT_URI = 'https://claude.ai/api/mcp/auth_callback';
+/**
+ * ChatGPT's stable callback (OpenAI's auth docs), used because we send RFC 9207 `iss`. Built in,
+ * unlike tado-mcp and icloud-mcp, because this server is read-only and holds no personal data: a
+ * code sent here only ever reaches ChatGPT, and sign-in still needs an ALLOWED_USERS account.
+ * Muse's callback is community-reported, not published by Meta, so it stays in
+ * OAUTH_REDIRECT_URIS.
+ */
+export const CHATGPT_REDIRECT_URI = 'https://chatgpt.com/connector_platform_oauth_redirect';
 
 export interface OAuthConfig {
   /** Public origin of this server, e.g. https://mcp.example.com. Also the OAuth issuer. */
@@ -190,6 +198,6 @@ function oauthConfig(e: z.infer<typeof EnvSchema>): OAuthConfig {
     tokenKey,
     accessTokenTtlSeconds: e.OAUTH_ACCESS_TOKEN_TTL_SECONDS,
     refreshTokenTtlSeconds: e.OAUTH_REFRESH_TOKEN_TTL_SECONDS,
-    redirectUris: [CLAUDE_REDIRECT_URI, ...e.OAUTH_REDIRECT_URIS],
+    redirectUris: [CLAUDE_REDIRECT_URI, CHATGPT_REDIRECT_URI, ...e.OAUTH_REDIRECT_URIS],
   };
 }
