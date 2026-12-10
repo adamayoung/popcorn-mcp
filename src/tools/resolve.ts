@@ -86,16 +86,24 @@ export function normalise(text: string): string {
     .trim();
 }
 
-/** Everyday names TMDb lists differently. Keys and values are normalised. */
-const PROVIDER_ALIASES: Record<string, string> = {
+/**
+ * Everyday names TMDb lists differently, tried after the name itself. Keys and values are
+ * normalised. TMDb renames services (All 4 is now Channel 4, My5 is 5), so both ways round.
+ */
+const PROVIDER_ALIASES: Record<string, string | string[]> = {
   prime: 'amazon prime video',
   'amazon prime': 'amazon prime video',
   'prime video': 'amazon prime video',
   'channel 4': 'all 4',
-  c4: 'all 4',
-  '4od': 'all 4',
-  'channel 5': 'my5',
-  'channel five': 'my5',
+  channel4: ['channel 4', 'all 4'],
+  c4: ['channel 4', 'all 4'],
+  '4od': ['channel 4', 'all 4'],
+  'all 4': 'channel 4',
+  all4: ['channel 4', 'all 4'],
+  'channel 5': ['5', 'my5'],
+  'channel five': ['5', 'my5'],
+  five: ['5', 'my5'],
+  my5: '5',
   now: 'now tv',
   'apple tv plus': 'apple tv plus',
   disney: 'disney plus',
@@ -103,7 +111,7 @@ const PROVIDER_ALIASES: Record<string, string> = {
   iplayer: 'bbc iplayer',
 };
 
-const GENRE_ALIASES: Record<MediaType, Record<string, string>> = {
+const GENRE_ALIASES: Record<MediaType, Record<string, string | string[]>> = {
   movie: {
     'sci fi': 'science fiction',
     scifi: 'science fiction',
@@ -126,28 +134,35 @@ const GENRE_ALIASES: Record<MediaType, Record<string, string>> = {
 };
 
 /**
- * The best match for `query` in `items` (already in preference order): exact (after aliases),
- * then a name whose words start with the query's words in order ("prime" -> "Amazon Prime
- * Video", "itv" -> "ITVX").
+ * The best match for `query` in `items` (already in preference order): the exact name, then an
+ * alias's exact name, then a name whose words start with the query's words in order ("prime"
+ * -> "Amazon Prime Video", "itv" -> "ITVX"). An exact name always beats a longer one sharing
+ * its prefix ("Channel 4" over "Channel 4 Plus").
  */
 function bestMatch<T extends Named>(
   query: string,
   items: readonly T[],
-  aliases: Record<string, string>,
+  aliases: Record<string, string | string[]>,
 ): T | undefined {
   const wanted = normalise(query);
   if (wanted === '') return undefined;
-  const target = aliases[wanted] ?? wanted;
-  const exact = items.find((item) => normalise(item.name) === target);
-  if (exact !== undefined) return exact;
-  const words = target.split(' ');
-  return items.find((item) => {
-    const name = normalise(item.name).split(' ');
-    for (let start = 0; start + words.length <= name.length; start += 1) {
-      if (words.every((word, i) => (name[start + i] ?? '').startsWith(word))) return true;
-    }
-    return false;
-  });
+  const targets = [wanted, ...[aliases[wanted] ?? []].flat()];
+  for (const target of targets) {
+    const exact = items.find((item) => normalise(item.name) === target);
+    if (exact !== undefined) return exact;
+  }
+  for (const target of targets) {
+    const words = target.split(' ');
+    const found = items.find((item) => {
+      const name = normalise(item.name).split(' ');
+      for (let start = 0; start + words.length <= name.length; start += 1) {
+        if (words.every((word, i) => (name[start + i] ?? '').startsWith(word))) return true;
+      }
+      return false;
+    });
+    if (found !== undefined) return found;
+  }
+  return undefined;
 }
 
 /** The `count` names closest to `query`, for "did you mean" errors. */

@@ -28,6 +28,17 @@ const INCLUDED_MONETIZATION = 'flatrate|free|ads';
 const PAID_MONETIZATION = 'rent|buy';
 /** Below this, a high average is a handful of fans, not a good title. */
 const MIN_VOTES_FOR_RATING = 100;
+/** Recommendations with fewer votes than this are left out: too obscure to be worth suggesting. */
+const MIN_VOTES_FOR_RECOMMENDATION = 50;
+
+/**
+ * A rating pulled towards an average film's (6.5) by 200 phantom votes, so 9.5 from 4 votes
+ * doesn't outrank 8.4 from 17,000.
+ */
+function weightedRating(item: ListItem): number {
+  const votes = item.vote_count ?? 0;
+  return (votes * (item.vote_average ?? 0) + 200 * 6.5) / (votes + 200);
+}
 
 const nameOrId = z.union([z.string().trim().min(1).max(60), z.number().int().positive()]);
 const yearInput = z.number().int().min(1870).max(2100).optional();
@@ -234,8 +245,9 @@ export const discoverTools: ToolModule = {
       {
         title: 'Titles like this one',
         description:
-          'Movies or series like a given one, from TMDb recommendations. Use for "something ' +
-          'like Severance" or "films like Arrival". Get the id from search first.',
+          'Movies or series like a given one: TMDb recommendations blended with similar titles, ' +
+          'best rated first (titles in both lists lead; obscure ones are left out). Use for ' +
+          '"something like Severance" or "films like Arrival". Get the id from search first.',
         inputSchema: {
           id: tmdbIdInput,
           type: mediaTypeInput,
@@ -248,7 +260,7 @@ export const discoverTools: ToolModule = {
         runTool(context, 'recommendations', async () => {
           const lang = language ?? context.defaults.language;
           const path = `3/${type}/${id(tmdbId)}`;
-          const [basis, result] = await Promise.all([
+          const [basis, result, similar] = await Promise.all([
             cached(context, 'details', `basic:${type}:${tmdbId}:${lang}`, async () =>
               parse(ListItem, await context.tmdb.get(path, { language: lang })),
             ),
@@ -258,9 +270,24 @@ export const discoverTools: ToolModule = {
                 await context.tmdb.get(`${path}/recommendations`, { language: lang, page }),
               ),
             ),
+            cached(context, 'list', `similar:${type}:${tmdbId}:${lang}:${page}`, async () =>
+              parse(ListPage, await context.tmdb.get(`${path}/similar`, { language: lang, page })),
+            ),
           ]);
           const based = titleSummary(basis.value, type);
-          const results = titles(result.value.results, type).filter((title) => title.id !== tmdbId);
+          const recommended = new Set(result.value.results.map((item) => item.id));
+          const merged = new Map<number, { item: ListItem; score: number }>();
+          for (const item of [...result.value.results, ...similar.value.results]) {
+            if (item.id === tmdbId || merged.has(item.id)) continue;
+            if ((item.vote_count ?? 0) < MIN_VOTES_FOR_RECOMMENDATION) continue;
+            const inBoth =
+              recommended.has(item.id) && similar.value.results.some((s) => s.id === item.id);
+            merged.set(item.id, { item, score: weightedRating(item) + (inBoth ? 10 : 0) });
+          }
+          const results = titles(
+            [...merged.values()].sort((a, b) => b.score - a.score).map((entry) => entry.item),
+            type,
+          );
           return jsonResult(
             {
               basedOn: {
@@ -271,10 +298,10 @@ export const discoverTools: ToolModule = {
               },
               results,
               page: result.value.page,
-              totalPages: result.value.total_pages,
+              totalPages: Math.max(result.value.total_pages, similar.value.total_pages),
               asOf: asOf(result),
             },
-            { count: results.length, tmdbCalls: tmdbCalls(basis, result) },
+            { count: results.length, tmdbCalls: tmdbCalls(basis, result, similar) },
           );
         }),
     );

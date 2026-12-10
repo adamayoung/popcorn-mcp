@@ -58,6 +58,33 @@ describe('resolveProviders', () => {
     expect(result.providers).toEqual([{ id: 99999, name: '99999' }]);
   });
 
+  it('prefers an exact name over an alias, so renamed services still resolve', async () => {
+    const { context, tmdb } = await connect();
+    tmdb.state.fixtures.set('GET /3/watch/providers/tv', {
+      results: [
+        { provider_id: 2343, provider_name: 'Channel 4 Plus', display_priority: 4 },
+        { provider_id: 103, provider_name: 'Channel 4', display_priority: 5 },
+        { provider_id: 333, provider_name: '5', display_priority: 7 },
+      ],
+    });
+    const result = await resolveProviders(
+      context,
+      ['Channel 4', 'channel4', 'All 4', 'Channel 5', 'My5'],
+      'tv',
+      'GB',
+    );
+    expect(result.providers).toEqual([
+      { id: 103, name: 'Channel 4' },
+      { id: 333, name: '5' },
+    ]);
+  });
+
+  it('still maps everyday names onto older TMDb names', async () => {
+    const { context } = await setup();
+    const result = await resolveProviders(context, ['Channel 4', 'Channel 5'], 'tv', 'GB');
+    expect(result.providers.map((p) => p.name)).toEqual(['All 4', 'My5']);
+  });
+
   it('rejects an unknown name with the closest matches', async () => {
     const { context } = await setup();
     const message = await invalidMessage(resolveProviders(context, ['Netflicks'], 'movie', 'GB'));

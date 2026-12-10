@@ -75,15 +75,20 @@ export class Interner {
 
 /** Keep what tools show; drop keywords, watch providers, images and zero placeholders. */
 export function slimProgramme(sid: string, p: UpstreamProgramme, intern: Interner): Programme {
+  // The guide's matcher sometimes pins a film on an episode ("Breakfast" ep 9 -> The Breakfast
+  // Club). A film has no season or episode, so such a match and the TMDb facts it brought
+  // (genres, certificate, rating) are dropped. The matching itself is fixed upstream.
+  const episodic = (p.seasonNumber ?? 0) > 0 || (p.episodeNumber ?? 0) > 0;
+  const badFilm = episodic && p.tmdbMovieID !== undefined && p.tmdbMovieID > 0;
   const tmdb =
-    p.tmdbMovieID !== undefined && p.tmdbMovieID > 0
+    !badFilm && p.tmdbMovieID !== undefined && p.tmdbMovieID > 0
       ? { id: p.tmdbMovieID, type: 'movie' as const }
       : p.tmdbTVSeriesID !== undefined && p.tmdbTVSeriesID > 0
         ? { id: p.tmdbTVSeriesID, type: 'tv' as const }
         : undefined;
   const description = p.description === undefined ? '' : cut(p.description);
   const rating =
-    p.voteAverage !== undefined && (p.voteCount ?? 0) > 0
+    !badFilm && p.voteAverage !== undefined && (p.voteCount ?? 0) > 0
       ? Math.round(p.voteAverage * 10) / 10
       : undefined;
   return {
@@ -95,8 +100,10 @@ export function slimProgramme(sid: string, p: UpstreamProgramme, intern: Interne
     ...(p.episodeNumber !== undefined && p.episodeNumber > 0 ? { episode: p.episodeNumber } : {}),
     ...(p.isPremiere === true ? { premiere: true as const } : {}),
     ...(tmdb === undefined ? {} : { tmdb }),
-    ...(p.genres !== undefined && p.genres.length > 0 ? { genres: intern.list(p.genres) } : {}),
-    ...(p.certification === undefined || p.certification === ''
+    ...(!badFilm && p.genres !== undefined && p.genres.length > 0
+      ? { genres: intern.list(p.genres) }
+      : {}),
+    ...(badFilm || p.certification === undefined || p.certification === ''
       ? {}
       : { certification: intern.string(p.certification) }),
     ...(rating === undefined ? {} : { rating }),

@@ -105,7 +105,8 @@ export const liveTvTools: ToolModule = {
             .max(40)
             .optional()
             .describe(
-              'When: "now" (the default), a UK clock time today ("21:00", "9pm"), or an ISO ' +
+              'When: "now" (the default), a UK clock time today ("21:00", "9pm"), a day with ' +
+                'or without a time ("tomorrow 9pm", "friday 20:00", "tonight"), or an ISO ' +
                 'date-time ("2026-12-12T20:00", UK time without an offset).',
             ),
           until: z
@@ -158,7 +159,8 @@ export const liveTvTools: ToolModule = {
           if (at === undefined) {
             throw new EpgError(
               'invalid',
-              '`at` must be "now", a clock time such as "21:00" or "9pm", or an ISO date-time.',
+              '`at` must be "now", a clock time such as "21:00" or "9pm", a day with a time ' +
+                'such as "tomorrow 9pm" or "friday 20:00", or an ISO date-time.',
             );
           }
           const range = coverage(view);
@@ -263,10 +265,11 @@ export const liveTvTools: ToolModule = {
             .describe('Channel name ("BBC One", "Film4") or number ("101", radio "0101").'),
           date: z
             .string()
-            .max(20)
+            .max(40)
             .optional()
             .describe(
-              'Day: "today" (the default), "tomorrow", a weekday ("friday"), or yyyy-MM-dd.',
+              'Day: "today" (the default), "tomorrow", a weekday ("friday"), yyyy-MM-dd, or any ' +
+                'time whats_on takes ("friday 20:00" means Friday).',
             ),
           tv_region: tvRegionInput,
           details: z
@@ -339,6 +342,14 @@ export const liveTvTools: ToolModule = {
             .max(7)
             .default(7)
             .describe('How many days ahead to look (1 to 7, default 7).'),
+          from: z
+            .string()
+            .max(40)
+            .optional()
+            .describe(
+              'Look from this time instead of now, in the formats whats_on takes ("tomorrow", ' +
+                '"friday 18:00", "21:00").',
+            ),
           tv_region: tvRegionInput,
           limit: z
             .number()
@@ -356,7 +367,15 @@ export const liveTvTools: ToolModule = {
             throw new EpgError('invalid', 'Give tmdb_id (with type) or query.');
           }
           const { view, region } = await liveView(context, input.tv_region);
-          const from = Math.floor(context.now() / 1000);
+          const start = parseWhen(input.from ?? 'now', context.now());
+          if (start === undefined) {
+            throw new EpgError(
+              'invalid',
+              '`from` must be "now", a clock time, a day with a time such as "friday 18:00", ' +
+                'or an ISO date-time.',
+            );
+          }
+          const from = Math.floor(start / 1000);
           const to = from + input.days * DAY_SECONDS;
 
           let programmes: Iterable<Programme>;

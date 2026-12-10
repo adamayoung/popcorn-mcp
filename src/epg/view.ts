@@ -109,12 +109,18 @@ export class EpgView {
         if (seen.has(id)) continue;
         seen.add(id);
         push(this.#bySid, programme.sid, programme);
+      }
+    }
+    for (const [sid, list] of this.#bySid) {
+      list.sort((a, b) => a.start - b.start);
+      const joined = joinSplits(list);
+      this.#bySid.set(sid, joined);
+      for (const programme of joined) {
         if (programme.tmdb !== undefined) {
           push(this.#byTmdb, `${programme.tmdb.type}:${programme.tmdb.id}`, programme);
         }
       }
     }
-    for (const list of this.#bySid.values()) list.sort((a, b) => a.start - b.start);
     for (const list of this.#byTmdb.values()) list.sort((a, b) => a.start - b.start);
   }
 
@@ -268,11 +274,12 @@ export class EpgView {
       (a, b) =>
         a.programme.start - b.programme.start || compareNumbers(a.channel.number, b.channel.number),
     );
-    // A region carries other regions' variants too (BBC One EMidHD 101, BBC One Lon HD 951):
-    // keep one of each programme, on the lowest number, which sorts first.
+    // A region carries other regions' variants too (BBC One EMidHD 101, BBC One Lon HD 951, BBC
+    // Two Wales): keep one of each programme, on the lowest number, which sorts first. By title,
+    // not TMDb id, since one variant can be matched and another not.
     const seen = new Set<string>();
     return found.filter(({ programme }) => {
-      const key = `${programme.start}|${programme.tmdb?.id ?? ''}|${normalise(programme.title)}`;
+      const key = `${programme.start}|${normalise(programme.title)}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
@@ -340,6 +347,47 @@ function push<T>(map: Map<string, T[]>, key: string, value: T): void {
   const list = map.get(key);
   if (list === undefined) map.set(key, [value]);
   else list.push(value);
+}
+
+/** The longest filler between two parts of one programme that still joins them (seconds). */
+const MAX_SPLIT_GAP = 10 * 60;
+
+/**
+ * One channel's schedule (by start) with programmes Sky split around a short filler joined back
+ * up ("Spy Game" 21:00-21:56, a 5-minute filler, "Spy Game" 22:01-23:50 -> 21:00-23:50).
+ */
+function joinSplits(list: readonly Programme[]): Programme[] {
+  const out: Programme[] = [];
+  for (let i = 0; i < list.length; i += 1) {
+    let current = list[i];
+    if (current === undefined) continue;
+    for (;;) {
+      const end = current.end;
+      // The next part: the first later programme starting within the gap that is the same.
+      let j = i + 1;
+      while (j < list.length && (list[j]?.start ?? Infinity) - end <= MAX_SPLIT_GAP) {
+        if (sameProgramme(current, list[j])) break;
+        j += 1;
+      }
+      const next = list[j];
+      if (next === undefined || next.start - end > MAX_SPLIT_GAP || next.start < end) break;
+      // Only fillers in between: everything fits inside the gap.
+      const between = list.slice(i + 1, j);
+      if (!between.every((p) => p.start >= end && p.end <= next.start)) break;
+      current = { ...current, end: next.end };
+      i = j;
+    }
+    out.push(current);
+  }
+  return out;
+}
+
+/** Two listings are parts of one programme: same title, episode, and film or description. */
+function sameProgramme(a: Programme, b: Programme | undefined): boolean {
+  if (b === undefined || normalise(a.title) !== normalise(b.title)) return false;
+  if (a.season !== b.season || a.episode !== b.episode) return false;
+  if (a.tmdb?.type === 'movie') return b.tmdb?.type === 'movie' && a.tmdb.id === b.tmdb.id;
+  return a.description !== undefined && a.description === b.description;
 }
 
 /** Channel numbers in Sky's order: shorter first ("101" before "0101"), then as text. */

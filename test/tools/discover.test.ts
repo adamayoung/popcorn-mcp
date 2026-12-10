@@ -187,6 +187,23 @@ describe('trending', () => {
   });
 });
 
+/** /similar for movie 11: one title also recommended, one well-voted, one with few votes. */
+const SIMILAR = {
+  page: 1,
+  total_pages: 1,
+  results: [
+    { id: 424242, title: 'Obscure Space Thing', vote_average: 9.5, vote_count: 4 },
+    {
+      id: 1891,
+      title: 'The Empire Strikes Back',
+      release_date: '1980-05-20',
+      vote_average: 8.4,
+      vote_count: 17000,
+    },
+    { id: 315162, title: 'Puss in Boots: The Last Wish', vote_average: 8.3, vote_count: 5326 },
+  ],
+};
+
 describe('recommendations', () => {
   it('recommends titles like a movie, naming the one it is based on', async () => {
     const { call, tmdb, lines } = await connect();
@@ -195,21 +212,29 @@ describe('recommendations', () => {
       'GET /3/movie/11/recommendations',
       fixture('tmdb/movie-recommendations'),
     );
+    tmdb.state.fixtures.set('GET /3/movie/11/similar', SIMILAR);
     const result = await call('recommendations', { id: 11, type: 'movie' });
     expect(result.isError).toBeFalsy();
     expect([...tmdb.state.requests].sort()).toEqual([
       'GET /3/movie/11/recommendations?language=en-GB&page=1',
+      'GET /3/movie/11/similar?language=en-GB&page=1',
       'GET /3/movie/11?language=en-GB',
     ]);
     const data = result.structuredContent as Paged;
     expect(data.basedOn).toEqual({ id: 11, type: 'movie', title: 'Star Wars', year: 1977 });
     expect(data.results.map((r) => r.title)).toContain('John Wick: Chapter 4');
     expect(data).toMatchObject({ page: 1, totalPages: 2 });
+    // In both lists first; then by a vote-weighted rating; a title with few votes dropped.
+    const ids = data.results.map((r) => r.id);
+    expect(ids[0]).toBe(315162);
+    expect(ids).toContain(1891);
+    expect(ids).not.toContain(424242);
+    expect(ids.indexOf(1891)).toBeLessThan(ids.indexOf(713704));
     await call('recommendations', { id: 11, type: 'movie' });
-    expect(tmdb.state.calls).toBe(2);
+    expect(tmdb.state.calls).toBe(3);
     expect(audits(lines).map((a) => a.details)).toEqual([
-      { count: 5, tmdbCalls: 2 },
-      { count: 5, tmdbCalls: 0 },
+      { count: 6, tmdbCalls: 3 },
+      { count: 6, tmdbCalls: 0 },
     ]);
     expectNoSecrets([...lines, JSON.stringify(result)]);
   });
@@ -223,10 +248,11 @@ describe('recommendations', () => {
       first_air_date: '2008-01-20',
     });
     tmdb.state.fixtures.set('GET /3/tv/1396/recommendations', fixture('tmdb/tv-recommendations'));
+    tmdb.state.fixtures.set('GET /3/tv/1396/similar', { page: 1, results: [], total_pages: 1 });
     const result = await call('recommendations', { id: 1396, type: 'tv' });
     const data = result.structuredContent as Paged;
     expect(data.basedOn).toMatchObject({ id: 1396, title: 'Breaking Bad' });
-    expect(data.results.map((r) => r.id)).toEqual([1402, 44217, 66732, 94997]);
+    expect(data.results.map((r) => r.id)).toEqual([66732, 94997, 1402, 44217]);
   });
 
   it('says when TMDb has no such title', async () => {
