@@ -222,9 +222,16 @@ export async function resolveProviders(
   const list = await providerList(context, type, region);
   const providers: Named[] = [];
   for (const value of values) {
+    // A digit string can be a name: Channel 5's TMDb name is "5" (id 333), not provider 5.
+    const named =
+      typeof value === 'string'
+        ? list.value.find((p) => p.name.toLowerCase() === value.trim().toLowerCase())
+        : undefined;
     const id = asId(value);
     let found: Named | undefined;
-    if (id !== undefined) {
+    if (named !== undefined) {
+      found = named;
+    } else if (id !== undefined) {
       found = list.value.find((p) => p.id === id) ?? { id, name: String(id) };
     } else {
       found = bestMatch(String(value), list.value, PROVIDER_ALIASES);

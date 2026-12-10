@@ -1,5 +1,12 @@
 import { z } from 'zod';
-import { isoDate, londonMidnight, nextDate, parseDay, parseWhen } from '../epg/clock.js';
+import {
+  isClockTime,
+  isoDate,
+  londonMidnight,
+  nextDate,
+  parseDay,
+  parseWhen,
+} from '../epg/clock.js';
 import { genreFilter } from '../epg/genres.js';
 import { normalise, type Programme } from '../epg/slim.js';
 import { isLiveTvSource } from '../epg/store.js';
@@ -173,8 +180,16 @@ export const liveTvTools: ToolModule = {
 
           let until: number | undefined;
           if (input.until !== undefined) {
-            until = parseWhen(input.until, at);
-            if (until !== undefined && until <= at) until = parseWhen(input.until, at + 24 * HOUR);
+            // A bare clock time is on `at`'s day, or the next one ("22:00" to "02:00"). A day
+            // word is relative to now, like `at`: "tomorrow 18:00" to "tomorrow 23:00".
+            if (isClockTime(input.until)) {
+              until = parseWhen(input.until, at);
+              if (until !== undefined && until <= at) {
+                until = parseWhen(input.until, at + 24 * HOUR);
+              }
+            } else {
+              until = parseWhen(input.until, now);
+            }
             if (until === undefined || until <= at || until - at > 24 * HOUR) {
               throw new EpgError(
                 'invalid',
@@ -334,7 +349,9 @@ export const liveTvTools: ToolModule = {
             .max(100_000_000)
             .optional()
             .describe('The TMDb id, from search. Matches airings the guide linked to TMDb.'),
-          type: mediaTypeInput.optional(),
+          type: mediaTypeInput
+            .optional()
+            .describe('movie or tv: required with tmdb_id (search results say which).'),
           query: z
             .string()
             .min(1)
@@ -391,21 +408,25 @@ export const liveTvTools: ToolModule = {
           let programmes: Iterable<Programme>;
           let matchedBy: 'tmdb_id' | 'title';
           if (input.tmdb_id !== undefined) {
-            const id = input.tmdb_id;
+            // Movie and TV ids are separate: 1396 is one film and a different series.
+            if (input.type === undefined) {
+              throw new EpgError('invalid', '`type` is required with tmdb_id: movie or tv.');
+            }
             matchedBy = 'tmdb_id';
-            programmes =
-              input.type === undefined
-                ? [...view.byTmdb('movie', id), ...view.byTmdb('tv', id)]
-                : view.byTmdb(input.type, id);
+            programmes = view.byTmdb(input.type, input.tmdb_id);
           } else {
             matchedBy = 'title';
             const query = normalise(input.query ?? '');
             if (query === '') throw new EpgError('invalid', '`query` needs letters or digits.');
             programmes = [...view.all()].filter((p) => titleMatches(p, query));
           }
-          const found = view
-            .tvAirings(region, programmes, from, to)
-            .filter((f) => !input.free_to_air || isFreeToAir(f.channel.name));
+          const found = view.tvAirings(
+            region,
+            programmes,
+            from,
+            to,
+            (c) => !input.free_to_air || isFreeToAir(c.name),
+          );
           const airings = found
             .slice(0, input.limit)
             .map((f) => view.airing(f.programme, f.channel));

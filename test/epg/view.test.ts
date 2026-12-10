@@ -168,6 +168,21 @@ describe('tvAirings', () => {
     expect(new Set(keys).size).toBe(keys.length);
     expect(found.every((f) => f.channel.number === '101')).toBe(true);
   });
+
+  it('filters channels before the dedupe, so a refused channel never hides a kept one', () => {
+    const region = view.region('4101:20');
+    const programmes = view.byTmdb('tv', 1871);
+    const all = view.tvAirings(region, programmes, 0, Number.MAX_SAFE_INTEGER);
+    const found = view.tvAirings(
+      region,
+      programmes,
+      0,
+      Number.MAX_SAFE_INTEGER,
+      (c) => c.number !== '101',
+    );
+    expect(found).toHaveLength(all.length);
+    expect(found.every((f) => f.channel.number === '951')).toBe(true);
+  });
 });
 
 describe('films split around a filler', () => {

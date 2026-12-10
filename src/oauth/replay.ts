@@ -1,10 +1,10 @@
 /**
- * Remembers ids of single-use tokens (authorization codes, rotated refresh tokens) until they
- * expire, so each can be redeemed once.
+ * Remembers ids of single-use authorization codes until they expire, so each can be redeemed
+ * once. (Refresh tokens aren't single-use: see `TvOAuthProvider`.)
  *
  * This holds random ids and expiry times only, never credentials. It's in memory, so a restart
- * forgets it: a code (60 s) or refresh token used just before a restart could be redeemed once
- * more after it. That's the trade-off for keeping the server free of a database.
+ * forgets it: a code (60 s) used just before a restart could be redeemed once more after it.
+ * That's the trade-off for keeping the server free of a database.
  */
 export class UsedTokens {
   readonly #used = new Map<string, number>();

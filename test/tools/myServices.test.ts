@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FREE_TO_AIR_CHANNELS, isFreeToAir } from '../../src/epg/freeToAir.js';
-import type { EpgSource } from '../../src/epg/types.js';
+import { EpgError, type EpgSource } from '../../src/epg/types.js';
 import { JUSTWATCH_ATTRIBUTION } from '../../src/tmdb/urls.js';
 import { MAX_SCAN_PAGES, MY_SERVICES } from '../../src/tools/myServices.js';
 import { fixture } from '../fixtures/index.js';
@@ -72,30 +72,36 @@ describe('my services', () => {
   });
 
   it('counts a title airing on free-to-air TV', async () => {
+    const asked: unknown[] = [];
+    // Like the store: the pay airing comes first, and `freeToAir` filters before the limit.
     const epg: EpgSource = {
-      airingsFor: (tmdb) =>
-        Promise.resolve({
+      airingsFor: (tmdb, options) => {
+        asked.push(options);
+        return Promise.resolve({
           asOf: '2026-12-09T09:46:07Z',
-          airings:
-            tmdb.id === 640146
-              ? [
-                  {
-                    channel: 'SkyCinPremHD',
-                    channelNumber: '301',
-                    start: '2026-12-09T20:00:00+00:00',
-                    end: '2026-12-09T22:00:00+00:00',
-                    title: 'Paid',
-                  },
-                  {
-                    channel: 'Film4 HD',
-                    channelNumber: '313',
-                    start: '2026-12-10T21:00:00+00:00',
-                    end: '2026-12-10T23:00:00+00:00',
-                    title: 'Free',
-                  },
-                ]
-              : [],
-        }),
+          airings: (tmdb.id === 640146
+            ? [
+                {
+                  channel: 'SkyCinPremHD',
+                  channelNumber: '301',
+                  start: '2026-12-09T20:00:00+00:00',
+                  end: '2026-12-09T22:00:00+00:00',
+                  title: 'Paid',
+                },
+                {
+                  channel: 'Film4 HD',
+                  channelNumber: '313',
+                  start: '2026-12-10T21:00:00+00:00',
+                  end: '2026-12-10T23:00:00+00:00',
+                  title: 'Free',
+                },
+              ]
+            : []
+          )
+            .filter((a) => options?.freeToAir !== true || isFreeToAir(a.channel))
+            .slice(0, options?.limit),
+        });
+      },
     };
     const { call } = await setup(epg);
     const rows = (await call('trending', { my_services: true })).structuredContent as Json;
@@ -104,6 +110,36 @@ describe('my services', () => {
       onTv: { channel: 'Film4 HD', start: '2026-12-10T21:00:00+00:00' },
     });
     expect(rows.note).toBeUndefined();
+    expect(asked[0]).toMatchObject({ freeToAir: true });
+  });
+
+  it('only loses the TV half when the default TV region is missing from the guide', async () => {
+    const epg: EpgSource = {
+      airingsFor: () => Promise.reject(new EpgError('invalid', 'Unknown TV region')),
+    };
+    const { call } = await setup(epg);
+    const result = await call('trending', { my_services: true });
+    expect(result.isError).toBeFalsy();
+    const data = result.structuredContent as Json;
+    expect((data.results as Row[]).map((r) => r.id)).toEqual([934433, 103768]);
+    expect(data.note).toMatch(/Live TV data is unavailable/);
+  });
+
+  it("stops at TMDb's last page, whatever total_pages says", async () => {
+    const { call, tmdb } = await setup();
+    const trending = fixture('tmdb/trending-all-day') as Json;
+    tmdb.state.fixtures.set('GET /3/trending/all/day', (url: URL) => ({
+      ...trending,
+      page: Number(url.searchParams.get('page') ?? '1'),
+      total_pages: 1000,
+    }));
+    const result = await call('trending', { my_services: true, page: 499 });
+    expect(result.isError).toBeFalsy();
+    const pages = tmdb.state.requests
+      .filter((r) => r.startsWith('GET /3/trending'))
+      .map((r) => new URL(r.slice(4), 'https://x').searchParams.get('page'));
+    expect(pages).toEqual(['499', '500']);
+    expect((result.structuredContent as Json).nextPage).toBeUndefined();
   });
 
   it('filters on named services instead', async () => {

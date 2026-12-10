@@ -37,11 +37,12 @@ export interface AiringsResult {
 export interface EpgSource {
   /**
    * Upcoming airings (starting from now) of one TMDb title in a Sky region, soonest first.
-   * Throws `EpgError('unavailable')` when no EPG data could be loaded.
+   * Throws `EpgError('unavailable')` when no EPG data could be loaded. `freeToAir` keeps to UK
+   * free-to-air channels.
    */
   airingsFor(
     tmdb: { id: number; type: 'movie' | 'tv' },
-    options?: { tvRegion?: string; days?: number; limit?: number },
+    options?: { tvRegion?: string; days?: number; limit?: number; freeToAir?: boolean },
   ): Promise<AiringsResult>;
 }
 

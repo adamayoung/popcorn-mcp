@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { isFreeToAir } from '../epg/freeToAir.js';
 import { isEpgError } from '../epg/types.js';
 import type { ToolContext } from '../mcp/context.js';
 import { id, parse } from '../tmdb/api.js';
@@ -75,6 +74,8 @@ const WatchProviders = z.object({
 
 /** How many TMDb pages a filtered list reads at most to fill one page of results. */
 export const MAX_SCAN_PAGES = 3;
+/** The last page TMDb serves, whatever `total_pages` says. */
+const TMDB_MAX_PAGE = 500;
 /** A filtered page reads another upstream page while it has fewer results than this. */
 export const MIN_FILL = 10;
 const CONCURRENCY = 5;
@@ -171,12 +172,13 @@ export async function availability(
       try {
         const airings = await context.epg.airingsFor(
           { id: title.id, type: title.type },
-          { tvRegion: context.defaults.tvRegion, days: 7, limit: 50 },
+          { tvRegion: context.defaults.tvRegion, days: 7, limit: 1, freeToAir: true },
         );
-        const free = airings.airings.find((a) => isFreeToAir(a.channel));
+        const free = airings.airings[0];
         if (free !== undefined) onTv = { channel: free.channel, start: free.start };
       } catch (error) {
-        if (!isEpgError(error, 'unavailable')) throw error;
+        // Any EPG failure, the default region missing included, only loses the TV half.
+        if (!isEpgError(error)) throw error;
         liveTvUnavailable = true;
       }
     }
@@ -223,7 +225,8 @@ export async function filteredPage(
   let liveTvUnavailable = false;
   while (current < page + MAX_SCAN_PAGES && current <= totalPages) {
     const upstream = await load(current);
-    totalPages = upstream.totalPages;
+    // TMDb reports more pages than it serves: anything past 500 is an error.
+    totalPages = Math.min(upstream.totalPages, TMDB_MAX_PAGE);
     calls += upstream.tmdbCalls;
     const fresh = upstream.titles.filter((t) => !seen.has(`${t.type}:${t.id}`));
     for (const t of fresh) seen.add(`${t.type}:${t.id}`);

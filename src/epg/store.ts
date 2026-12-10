@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import type { Logger } from '../util/logger.js';
+import { isFreeToAir } from './freeToAir.js';
 import { Interner, type Programme, slimProgramme } from './slim.js';
 import { type AiringsResult, EpgError, type EpgSource } from './types.js';
 import {
@@ -104,7 +105,7 @@ export class EpgStore implements LiveTvSource {
 
   async airingsFor(
     tmdb: { id: number; type: 'movie' | 'tv' },
-    options: { tvRegion?: string; days?: number; limit?: number } = {},
+    options: { tvRegion?: string; days?: number; limit?: number; freeToAir?: boolean } = {},
   ): Promise<AiringsResult> {
     const view = await this.view();
     const region = view.region(options.tvRegion ?? this.defaultTvRegion);
@@ -115,6 +116,7 @@ export class EpgStore implements LiveTvSource {
       view.byTmdb(tmdb.type, tmdb.id),
       from,
       from + days * DAY_SECONDS,
+      (channel) => options.freeToAir !== true || isFreeToAir(channel.name),
     );
     return {
       airings: found
@@ -136,7 +138,9 @@ export class EpgStore implements LiveTvSource {
         return;
       }
       if (manifest.status === 'not_modified') {
-        // A 304 with nothing held: ask again without the validator.
+        // A 304 with nothing held: ask again without the validator, once. A 304 to a request
+        // that sent none is the upstream misbehaving, and retrying would loop.
+        if (this.#manifestEtag === undefined) throw new Error('304 for the manifest unasked');
         this.#manifestEtag = undefined;
         return await this.#sync();
       }

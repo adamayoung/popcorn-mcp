@@ -77,6 +77,11 @@ describe('resolveProviders', () => {
       { id: 103, name: 'Channel 4' },
       { id: 333, name: '5' },
     ]);
+    // "5" is Channel 5's name, not provider id 5; a number is still an id.
+    const five = await resolveProviders(context, ['5'], 'tv', 'GB');
+    expect(five.providers).toEqual([{ id: 333, name: '5' }]);
+    const byNumber = await resolveProviders(context, [5], 'tv', 'GB');
+    expect(byNumber.providers).toEqual([{ id: 5, name: '5' }]);
   });
 
   it('still maps everyday names onto older TMDb names', async () => {

@@ -159,6 +159,22 @@ describe('EpgStore sync', () => {
     expect((await store.view()).dates).toHaveLength(2);
   });
 
+  it('treats a 304 to an unconditional manifest request as a failure, not a loop', async () => {
+    let requests = 0;
+    const store = new EpgStore({
+      fetch: () => {
+        requests += 1;
+        return Promise.resolve(new Response(null, { status: 304 }));
+      },
+      logger: createLogger({ level: 'silent' }),
+      defaultTvRegion: 'East Midlands HD',
+      now: () => NOW,
+    });
+    const error: unknown = await store.view().catch((e: unknown) => e);
+    expect(isEpgError(error, 'unavailable')).toBe(true);
+    expect(requests).toBe(1);
+  });
+
   it('rejects malformed EPG data without keeping it', async () => {
     const { epg, store } = setup();
     epg.state.files.set('regions.json', '{"regions": "nope"}');

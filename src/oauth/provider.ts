@@ -97,6 +97,13 @@ export interface TvOAuthProviderOptions {
  * carrying the TMDb account id and no upstream credentials.
  * A refresh re-checks ALLOWED_USERS, so removing an account ends its access within the access
  * token lifetime.
+ *
+ * Refresh tokens are reusable until they expire, not rotated one-time tokens as OAuth 2.1 asks
+ * of public clients. Deliberate: with no database, a used-token list would be in memory and
+ * forgotten on restart, and a client that loses a refresh response (retry, race) would be locked
+ * out until someone approves a new TMDb sign-in. The server is read-only and the allow list is
+ * re-checked on every refresh, so a leaked refresh token is ended by removing the account from
+ * ALLOWED_USERS or rotating OAUTH_TOKEN_KEY.
  */
 export class TvOAuthProvider implements OAuthServerProvider {
   readonly #sealer: TokenSealer;
