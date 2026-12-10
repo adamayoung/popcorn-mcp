@@ -5,6 +5,7 @@ import { normalise, type Programme } from '../epg/slim.js';
 import { isLiveTvSource } from '../epg/store.js';
 import { type Airing, EpgError } from '../epg/types.js';
 import type { EpgView, Region, RegionChannel } from '../epg/view.js';
+import { isFreeToAir } from '../epg/freeToAir.js';
 import { nameMatches } from '../epg/view.js';
 import type { ToolContext } from '../mcp/context.js';
 import { londonIso } from '../time.js';
@@ -136,6 +137,10 @@ export const liveTvTools: ToolModule = {
             .default('any')
             .describe('film: only films; episode: only episodes of series; any (the default).'),
           type: channelTypeInput,
+          free_to_air: z
+            .boolean()
+            .default(false)
+            .describe('true: only UK free-to-air (Freeview) channels, for viewers without Sky.'),
           details: z
             .boolean()
             .default(false)
@@ -178,14 +183,15 @@ export const liveTvTools: ToolModule = {
             }
           }
 
-          const channels: RegionChannel[] =
+          const channels: RegionChannel[] = (
             input.channels === undefined
               ? view.channels(region).filter((c) => c.type === input.type)
               : [
                   ...new Map(
                     input.channels.map((c) => view.channel(region, c)).map((c) => [c.sid, c]),
                   ).values(),
-                ];
+                ]
+          ).filter((c) => !input.free_to_air || isFreeToAir(c.name));
           const inGenres = input.genres === undefined ? () => true : genreFilter(input.genres);
           const wanted = (p: Programme) =>
             (input.kind === 'any' || (input.kind === 'film' ? isFilm(p) : isEpisode(p))) &&
@@ -342,6 +348,10 @@ export const liveTvTools: ToolModule = {
             .max(7)
             .default(7)
             .describe('How many days ahead to look (1 to 7, default 7).'),
+          free_to_air: z
+            .boolean()
+            .default(false)
+            .describe('true: only UK free-to-air (Freeview) channels, for viewers without Sky.'),
           from: z
             .string()
             .max(40)
@@ -393,7 +403,9 @@ export const liveTvTools: ToolModule = {
             if (query === '') throw new EpgError('invalid', '`query` needs letters or digits.');
             programmes = [...view.all()].filter((p) => titleMatches(p, query));
           }
-          const found = view.tvAirings(region, programmes, from, to);
+          const found = view
+            .tvAirings(region, programmes, from, to)
+            .filter((f) => !input.free_to_air || isFreeToAir(f.channel.name));
           const airings = found
             .slice(0, input.limit)
             .map((f) => view.airing(f.programme, f.channel));

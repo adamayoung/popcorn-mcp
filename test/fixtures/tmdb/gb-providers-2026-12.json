@@ -1,0 +1,533 @@
+{
+  "note": "TMDb GB watch providers (movie and tv merged), ids and names only, recorded 2026-12-10",
+  "providers": [
+    {
+      "id": 8,
+      "name": "Netflix"
+    },
+    {
+      "id": 350,
+      "name": "Apple TV"
+    },
+    {
+      "id": 2,
+      "name": "Apple TV Store"
+    },
+    {
+      "id": 531,
+      "name": "Paramount Plus"
+    },
+    {
+      "id": 35,
+      "name": "Rakuten TV"
+    },
+    {
+      "id": 100,
+      "name": "GuideDoc"
+    },
+    {
+      "id": 29,
+      "name": "Sky Go"
+    },
+    {
+      "id": 175,
+      "name": "Netflix Kids"
+    },
+    {
+      "id": 309,
+      "name": "Sun Nxt"
+    },
+    {
+      "id": 223,
+      "name": "Hayu"
+    },
+    {
+      "id": 9,
+      "name": "Amazon Prime Video"
+    },
+    {
+      "id": 190,
+      "name": "Curiosity Stream"
+    },
+    {
+      "id": 475,
+      "name": "DOCSVILLE"
+    },
+    {
+      "id": 130,
+      "name": "Sky Store"
+    },
+    {
+      "id": 1715,
+      "name": "Shahid VIP"
+    },
+    {
+      "id": 2285,
+      "name": "JustWatch TV Free"
+    },
+    {
+      "id": 39,
+      "name": "Now TV"
+    },
+    {
+      "id": 546,
+      "name": "WOW Presents Plus"
+    },
+    {
+      "id": 551,
+      "name": "Magellan TV"
+    },
+    {
+      "id": 554,
+      "name": "BroadwayHD"
+    },
+    {
+      "id": 444,
+      "name": "Dekkoo"
+    },
+    {
+      "id": 2784,
+      "name": "JustWatch TV Store"
+    },
+    {
+      "id": 559,
+      "name": "Filmzie"
+    },
+    {
+      "id": 1825,
+      "name": "HBO Max Amazon Channel"
+    },
+    {
+      "id": 567,
+      "name": "True Story"
+    },
+    {
+      "id": 2785,
+      "name": "JustWatch TV Plus"
+    },
+    {
+      "id": 103,
+      "name": "Channel 4"
+    },
+    {
+      "id": 569,
+      "name": "DocAlliance Films"
+    },
+    {
+      "id": 315,
+      "name": "Hoichoi"
+    },
+    {
+      "id": 38,
+      "name": "BBC iPlayer"
+    },
+    {
+      "id": 2303,
+      "name": "Paramount Plus Premium"
+    },
+    {
+      "id": 677,
+      "name": "Eventive"
+    },
+    {
+      "id": 524,
+      "name": "Discovery+"
+    },
+    {
+      "id": 692,
+      "name": "Cultpix"
+    },
+    {
+      "id": 1860,
+      "name": "Univer Video"
+    },
+    {
+      "id": 224,
+      "name": "BFI Player"
+    },
+    {
+      "id": 300,
+      "name": "Pluto TV"
+    },
+    {
+      "id": 2736,
+      "name": "Brew"
+    },
+    {
+      "id": 41,
+      "name": "ITVX"
+    },
+    {
+      "id": 1771,
+      "name": "Takflix"
+    },
+    {
+      "id": 283,
+      "name": "Crunchyroll"
+    },
+    {
+      "id": 1853,
+      "name": "Paramount Plus Apple TV channel"
+    },
+    {
+      "id": 192,
+      "name": "YouTube"
+    },
+    {
+      "id": 538,
+      "name": "Plex"
+    },
+    {
+      "id": 1899,
+      "name": "HBO Max"
+    },
+    {
+      "id": 1968,
+      "name": "Crunchyroll Amazon Channel"
+    },
+    {
+      "id": 2330,
+      "name": "Jolt Film"
+    },
+    {
+      "id": 2478,
+      "name": "FOUND TV"
+    },
+    {
+      "id": 11,
+      "name": "MUBI"
+    },
+    {
+      "id": 137,
+      "name": "UKTV Play"
+    },
+    {
+      "id": 2555,
+      "name": "Bloodstream"
+    },
+    {
+      "id": 582,
+      "name": "Paramount+ Amazon Channel"
+    },
+    {
+      "id": 2603,
+      "name": "KableOne"
+    },
+    {
+      "id": 10,
+      "name": "Amazon Video"
+    },
+    {
+      "id": 584,
+      "name": "Discovery+ Amazon Channel"
+    },
+    {
+      "id": 2620,
+      "name": "CaixaForum+"
+    },
+    {
+      "id": 2623,
+      "name": "Artiflix"
+    },
+    {
+      "id": 2685,
+      "name": "Artify"
+    },
+    {
+      "id": 2405,
+      "name": "IndieFlix Shorts Amazon Channel"
+    },
+    {
+      "id": 337,
+      "name": "Disney Plus"
+    },
+    {
+      "id": 234,
+      "name": "Arte"
+    },
+    {
+      "id": 333,
+      "name": "5"
+    },
+    {
+      "id": 2565,
+      "name": "MovieMe"
+    },
+    {
+      "id": 189,
+      "name": "Curzon Home Cinema"
+    },
+    {
+      "id": 188,
+      "name": "YouTube Premium"
+    },
+    {
+      "id": 642,
+      "name": "STUDIOCANAL PRESENTS Apple TV Channel"
+    },
+    {
+      "id": 2141,
+      "name": "MGM Plus Amazon Channel"
+    },
+    {
+      "id": 593,
+      "name": "STV Player"
+    },
+    {
+      "id": 693,
+      "name": "Turk On Video Amazon Channel"
+    },
+    {
+      "id": 591,
+      "name": "Now TV Cinema"
+    },
+    {
+      "id": 2304,
+      "name": "Paramount Plus Basic with Ads"
+    },
+    {
+      "id": 607,
+      "name": "OUTtv Amazon Channel"
+    },
+    {
+      "id": 2311,
+      "name": "Channel 4 Plus"
+    },
+    {
+      "id": 2176,
+      "name": "Hoichoi Amazon Channel"
+    },
+    {
+      "id": 296,
+      "name": "Hayu Amazon Channel"
+    },
+    {
+      "id": 608,
+      "name": "Love Nature Amazon Channel"
+    },
+    {
+      "id": 2178,
+      "name": "Chaupal Amazon Channel"
+    },
+    {
+      "id": 1893,
+      "name": "Crime+ Investigation Play Amazon Channel"
+    },
+    {
+      "id": 99,
+      "name": "Shudder"
+    },
+    {
+      "id": 87,
+      "name": "Acorn TV"
+    },
+    {
+      "id": 595,
+      "name": "Eros Now Amazon Channel"
+    },
+    {
+      "id": 2739,
+      "name": "Winx Club & Friends Amazon Channel"
+    },
+    {
+      "id": 596,
+      "name": "Arrow Video Amazon Channel"
+    },
+    {
+      "id": 615,
+      "name": "W4free"
+    },
+    {
+      "id": 1710,
+      "name": "HistoryPlay Amazon Channel"
+    },
+    {
+      "id": 1744,
+      "name": "Icon Film Amazon Channel"
+    },
+    {
+      "id": 1745,
+      "name": "Curzon Amazon Channel"
+    },
+    {
+      "id": 1747,
+      "name": "Studiocanal Presents Amazon Channel"
+    },
+    {
+      "id": 2709,
+      "name": "CJ ENM Selects Amazon Channel"
+    },
+    {
+      "id": 1738,
+      "name": "Benshi Amazon Channel"
+    },
+    {
+      "id": 1757,
+      "name": "Sooner Amazon Channel"
+    },
+    {
+      "id": 204,
+      "name": "Shudder Amazon Channel"
+    },
+    {
+      "id": 201,
+      "name": "MUBI Amazon Channel"
+    },
+    {
+      "id": 196,
+      "name": "AcornTV Amazon Channel"
+    },
+    {
+      "id": 197,
+      "name": "BritBox Amazon Channel"
+    },
+    {
+      "id": 199,
+      "name": "Fandor Amazon Channel"
+    },
+    {
+      "id": 205,
+      "name": "Sundance Now Amazon Channel"
+    },
+    {
+      "id": 2041,
+      "name": "BFI Player Apple TV Channel"
+    },
+    {
+      "id": 2469,
+      "name": "Docsville Amazon Channel"
+    },
+    {
+      "id": 235,
+      "name": "YouTube Free"
+    },
+    {
+      "id": 2300,
+      "name": "ITVX Premium"
+    },
+    {
+      "id": 432,
+      "name": "Flix Premiere"
+    },
+    {
+      "id": 473,
+      "name": "Revry"
+    },
+    {
+      "id": 562,
+      "name": "MovieSaints"
+    },
+    {
+      "id": 613,
+      "name": "Amazon Prime Video Free with Ads"
+    },
+    {
+      "id": 688,
+      "name": "ShortsTV Amazon Channel"
+    },
+    {
+      "id": 1793,
+      "name": "Klassiki"
+    },
+    {
+      "id": 1796,
+      "name": "Netflix Standard with Ads"
+    },
+    {
+      "id": 2358,
+      "name": "Lionsgate+ Amazon Channel"
+    },
+    {
+      "id": 2663,
+      "name": "S4C Clic"
+    },
+    {
+      "id": 597,
+      "name": "Full Moon Amazon Channel"
+    },
+    {
+      "id": 2034,
+      "name": "Acorn TV Apple TV channel"
+    },
+    {
+      "id": 2047,
+      "name": "Tastemade Apple TV channel"
+    },
+    {
+      "id": 2060,
+      "name": "CuriosityStream Apple TV channel"
+    },
+    {
+      "id": 2100,
+      "name": "Amazon Prime Video with Ads"
+    },
+    {
+      "id": 2243,
+      "name": "Apple TV Amazon Channel"
+    },
+    {
+      "id": 287,
+      "name": "BFI Player Amazon Channel"
+    },
+    {
+      "id": 602,
+      "name": "FILMBOX+ Now Amazon Channel"
+    },
+    {
+      "id": 1890,
+      "name": "Hopster Amazon Channel"
+    },
+    {
+      "id": 2164,
+      "name": "Gaia Amazon Channel"
+    },
+    {
+      "id": 598,
+      "name": "ITV Amazon Channel"
+    },
+    {
+      "id": 600,
+      "name": "Shout! Factory Amazon Channel"
+    },
+    {
+      "id": 2296,
+      "name": "Viaplay Amazon Channel"
+    },
+    {
+      "id": 464,
+      "name": "Kocowa"
+    },
+    {
+      "id": 1746,
+      "name": "Hallmark TV Amazon Channel"
+    },
+    {
+      "id": 73,
+      "name": "Tubi TV"
+    },
+    {
+      "id": 603,
+      "name": "CuriosityStream Amazon Channel"
+    },
+    {
+      "id": 529,
+      "name": "ARROW"
+    },
+    {
+      "id": 2745,
+      "name": "Sony Pictures Core Amazon Channel"
+    },
+    {
+      "id": 599,
+      "name": "Pok\u00e9mon Amazon Channel"
+    },
+    {
+      "id": 604,
+      "name": "DocuBay Amazon Channel"
+    },
+    {
+      "id": 1898,
+      "name": "Amazon MX Player"
+    }
+  ]
+}
