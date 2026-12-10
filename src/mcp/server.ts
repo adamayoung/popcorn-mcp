@@ -11,7 +11,10 @@ export const SERVER_INSTRUCTIONS =
   'JustWatch data) and live UK TV (the Sky TV guide, next 7 days). Use search to turn a name ' +
   'into an id, then title_details or where_to_watch. browse_provider answers "what is on ' +
   'Netflix", whats_on answers "what is on TV tonight". Streaming answers are for the UK (GB) ' +
-  'unless a region is given; times are Europe/London. Read-only: nothing here changes anything.';
+  'unless a region is given; times are Europe/London. For "what can I actually watch" questions, ' +
+  'set my_services on trending, recommendations and search (UK streaming apps and free-to-air ' +
+  'TV), and free_to_air on whats_on and find_on_tv for viewers without Sky. Read-only: nothing ' +
+  'here changes anything.';
 
 export interface McpServerOptions {
   /** Per-account tool call limits. Every tool call is counted when set. */

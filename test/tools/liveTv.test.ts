@@ -288,6 +288,14 @@ describe('find_on_tv', () => {
     expect(schedule.result.isError).toBeFalsy();
   });
 
+  it('keeps to free-to-air channels when asked', async () => {
+    const { call } = await setup();
+    const on = await call('whats_on', { free_to_air: true });
+    expect(rows(on.data).map((a) => a.channelNumber)).toEqual(['101', '102', '103', '313', '951']);
+    const film = await call('find_on_tv', { tmdb_id: 616651, type: 'movie', free_to_air: true });
+    expect(film.data.total).toBe(1);
+  });
+
   it('needs an id or a query', async () => {
     const { call } = await setup();
     const { result, text } = await call('find_on_tv', {});

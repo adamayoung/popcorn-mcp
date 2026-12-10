@@ -33,6 +33,13 @@ data). It speaks the Streamable HTTP transport on a single URL, `/mcp`. Every to
 Defaults: country `GB`, language `en-GB`, times in `Europe/London`, Sky region East Midlands HD.
 Each tool takes overrides.
 
+**My services.** `trending`, `recommendations` and `search` take `my_services: true` to keep only
+titles on the main UK streaming apps (subscription, free or with ads) or airing on UK free-to-air
+TV in the next 7 days, and say where each one is; `services: ["Netflix", ...]` narrows that to
+named apps. The apps are `MY_SERVICES` in `src/tools/myServices.ts` (TMDb GB provider ids) and the
+channels `FREE_TO_AIR_CHANNELS` in `src/epg/freeToAir.ts`; edit them to suit. `whats_on` and
+`find_on_tv` take `free_to_air: true` for viewers without Sky.
+
 ## Endpoints
 
 | Path                                                 | Purpose                                                      |

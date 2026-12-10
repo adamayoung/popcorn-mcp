@@ -3,6 +3,7 @@ import type { Query } from '../tmdb/api.js';
 import { id, parse } from '../tmdb/api.js';
 import { TmdbError } from '../tmdb/errors.js';
 import { JUSTWATCH_ATTRIBUTION } from '../tmdb/urls.js';
+import { filteredPage, filteredResult, myServicesInputs, serviceSet } from './myServices.js';
 import { resolveGenres, resolveProviders } from './resolve.js';
 import { jsonResult, READ_ONLY, runTool } from './result.js';
 import {
@@ -15,10 +16,12 @@ import {
   pageInput,
   paged,
   regionInput,
+  type Title,
   titleSummary,
   tmdbCalls,
   tmdbIdInput,
 } from './shared.js';
+import type { ToolContext } from '../mcp/context.js';
 import type { ToolModule } from './types.js';
 
 const ListPage = paged(ListItem);
@@ -198,33 +201,54 @@ export const discoverTools: ToolModule = {
         title: 'Trending titles',
         description:
           'What movies and series are trending on TMDb today or this week, worldwide. Use for ' +
-          '"what\'s popular right now?" or "trending films this week". For what\'s on one ' +
-          'streaming service use browse_provider; for live TV use whats_on.',
+          '"what\'s popular right now?" or "trending films this week"; set my_services to keep ' +
+          "only what is watchable in the UK. For what's popular on one streaming service use " +
+          'browse_provider; for live TV use whats_on.',
         inputSchema: {
           type: z
             .enum(['all', 'movie', 'tv'])
             .default('all')
             .describe('all (default: movies and series), movie or tv.'),
           window: z.enum(['day', 'week']).default('day').describe('day (default) or week.'),
+          ...myServicesInputs,
           page: pageInput,
           language: languageInput,
         },
         annotations: READ_ONLY,
       },
-      ({ type, window, page, language }) =>
+      (input) =>
         runTool(context, 'trending', async () => {
-          const lang = language ?? context.defaults.language;
-          const result = await cached(
-            context,
-            'list',
-            `trending:${type}:${window}:${lang}:${page}`,
-            // The spec lists no page for trending, but TMDb honours it.
-            async () =>
-              parse(
-                ListPage,
-                await context.tmdb.get(`3/trending/${type}/${window}`, { language: lang, page }),
-              ),
-          );
+          const { type, window, page } = input;
+          const lang = input.language ?? context.defaults.language;
+          const load = (n: number) =>
+            cached(
+              context,
+              'list',
+              `trending:${type}:${window}:${lang}:${n}`,
+              // The spec lists no page for trending, but TMDb honours it.
+              async () =>
+                parse(
+                  ListPage,
+                  await context.tmdb.get(`3/trending/${type}/${window}`, {
+                    language: lang,
+                    page: n,
+                  }),
+                ),
+            );
+          const region = context.defaults.region;
+          const set = await serviceSet(context, input, type === 'tv' ? 'tv' : 'movie', region);
+          if (set !== undefined) {
+            const filtered = await filteredPage(context, set, region, page, async (n) => {
+              const result = await load(n);
+              return {
+                titles: titles(result.value.results, type === 'all' ? undefined : type),
+                totalPages: result.value.total_pages,
+                tmdbCalls: tmdbCalls(result),
+              };
+            });
+            return filteredResult({ type, window }, set, page, filtered);
+          }
+          const result = await load(page);
           const results = titles(result.value.results, type === 'all' ? undefined : type);
           return jsonResult(
             {
@@ -251,59 +275,89 @@ export const discoverTools: ToolModule = {
         inputSchema: {
           id: tmdbIdInput,
           type: mediaTypeInput,
+          ...myServicesInputs,
           page: pageInput,
           language: languageInput,
         },
         annotations: READ_ONLY,
       },
-      ({ id: tmdbId, type, page, language }) =>
+      (input) =>
         runTool(context, 'recommendations', async () => {
-          const lang = language ?? context.defaults.language;
+          const { id: tmdbId, type, page } = input;
+          const lang = input.language ?? context.defaults.language;
           const path = `3/${type}/${id(tmdbId)}`;
-          const [basis, result, similar] = await Promise.all([
-            cached(context, 'details', `basic:${type}:${tmdbId}:${lang}`, async () =>
-              parse(ListItem, await context.tmdb.get(path, { language: lang })),
-            ),
-            cached(context, 'list', `recommendations:${type}:${tmdbId}:${lang}:${page}`, async () =>
-              parse(
-                ListPage,
-                await context.tmdb.get(`${path}/recommendations`, { language: lang, page }),
-              ),
-            ),
-            cached(context, 'list', `similar:${type}:${tmdbId}:${lang}:${page}`, async () =>
-              parse(ListPage, await context.tmdb.get(`${path}/similar`, { language: lang, page })),
-            ),
-          ]);
-          const based = titleSummary(basis.value, type);
-          const recommended = new Set(result.value.results.map((item) => item.id));
-          const merged = new Map<number, { item: ListItem; score: number }>();
-          for (const item of [...result.value.results, ...similar.value.results]) {
-            if (item.id === tmdbId || merged.has(item.id)) continue;
-            if ((item.vote_count ?? 0) < MIN_VOTES_FOR_RECOMMENDATION) continue;
-            const inBoth =
-              recommended.has(item.id) && similar.value.results.some((s) => s.id === item.id);
-            merged.set(item.id, { item, score: weightedRating(item) + (inBoth ? 10 : 0) });
-          }
-          const results = titles(
-            [...merged.values()].sort((a, b) => b.score - a.score).map((entry) => entry.item),
-            type,
+          const basis = await cached(
+            context,
+            'details',
+            `basic:${type}:${tmdbId}:${lang}`,
+            async () => parse(ListItem, await context.tmdb.get(path, { language: lang })),
           );
+          const based = titleSummary(basis.value, type);
+          const basedOn = {
+            id: based.id,
+            type,
+            title: based.title,
+            ...(based.year === undefined ? {} : { year: based.year }),
+          };
+          const region = context.defaults.region;
+          const set = await serviceSet(context, input, type, region);
+          if (set !== undefined) {
+            const filtered = await filteredPage(context, set, region, page, (n) =>
+              recommendationPage(context, path, tmdbId, type, lang, n),
+            );
+            return filteredResult({ basedOn }, set, page, {
+              ...filtered,
+              tmdbCalls: filtered.tmdbCalls + tmdbCalls(basis),
+            });
+          }
+          const result = await recommendationPage(context, path, tmdbId, type, lang, page);
           return jsonResult(
             {
-              basedOn: {
-                id: based.id,
-                type,
-                title: based.title,
-                ...(based.year === undefined ? {} : { year: based.year }),
-              },
-              results,
-              page: result.value.page,
-              totalPages: Math.max(result.value.total_pages, similar.value.total_pages),
-              asOf: asOf(result),
+              basedOn,
+              results: result.titles,
+              page,
+              totalPages: result.totalPages,
+              asOf: result.asOf,
             },
-            { count: results.length, tmdbCalls: tmdbCalls(basis, result, similar) },
+            { count: result.titles.length, tmdbCalls: result.tmdbCalls + tmdbCalls(basis) },
           );
         }),
     );
   },
 };
+
+/** One page of recommendations: /recommendations and /similar blended, best first. */
+async function recommendationPage(
+  context: ToolContext,
+  path: string,
+  tmdbId: number,
+  type: MediaType,
+  lang: string,
+  page: number,
+): Promise<{ titles: Title[]; totalPages: number; tmdbCalls: number; asOf: string }> {
+  const [result, similar] = await Promise.all([
+    cached(context, 'list', `recommendations:${type}:${tmdbId}:${lang}:${page}`, async () =>
+      parse(ListPage, await context.tmdb.get(`${path}/recommendations`, { language: lang, page })),
+    ),
+    cached(context, 'list', `similar:${type}:${tmdbId}:${lang}:${page}`, async () =>
+      parse(ListPage, await context.tmdb.get(`${path}/similar`, { language: lang, page })),
+    ),
+  ]);
+  const recommended = new Set(result.value.results.map((item) => item.id));
+  const merged = new Map<number, { item: ListItem; score: number }>();
+  for (const item of [...result.value.results, ...similar.value.results]) {
+    if (item.id === tmdbId || merged.has(item.id)) continue;
+    if ((item.vote_count ?? 0) < MIN_VOTES_FOR_RECOMMENDATION) continue;
+    const inBoth = recommended.has(item.id) && similar.value.results.some((s) => s.id === item.id);
+    merged.set(item.id, { item, score: weightedRating(item) + (inBoth ? 10 : 0) });
+  }
+  return {
+    titles: titles(
+      [...merged.values()].sort((a, b) => b.score - a.score).map((entry) => entry.item),
+      type,
+    ),
+    totalPages: Math.max(result.value.total_pages, similar.value.total_pages),
+    tmdbCalls: tmdbCalls(result, similar),
+    asOf: asOf(result),
+  };
+}

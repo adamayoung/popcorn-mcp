@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { parse } from '../tmdb/api.js';
+import { filteredPage, filteredResult, myServicesInputs, serviceSet } from './myServices.js';
 import { jsonResult, READ_ONLY, runTool } from './result.js';
 import {
   asOf,
@@ -73,7 +74,8 @@ export const searchTools: ToolModule = {
           'Find movies, TV series and people by name, to get the TMDb id every other tool ' +
           'takes. Use first for "where can I watch Severance?" (then where_to_watch), "tell ' +
           'me about Dune" (then title_details) or "what has Florence Pugh been in?" (then ' +
-          'person). Set type to narrow the search, and year to pick between remakes.',
+          'person). Set type to narrow the search, and year to pick between remakes. Set ' +
+          'my_services for "what can I watch with X in it" style lookups (people are left out).',
         inputSchema: {
           query: z.string().trim().min(1).max(200).describe('What to search for, e.g. "dune".'),
           type: z
@@ -87,29 +89,60 @@ export const searchTools: ToolModule = {
             .max(2100)
             .optional()
             .describe('Release year (movies) or first-air year (series). Ignored for people.'),
+          ...myServicesInputs,
           page: pageInput,
           language: languageInput,
         },
         annotations: READ_ONLY,
       },
-      ({ query, type, year, page, language }) =>
+      (input) =>
         runTool(context, 'search', async () => {
-          const lang = language ?? context.defaults.language;
+          const { query, type, year, page } = input;
+          const lang = input.language ?? context.defaults.language;
           const endpoint = type === 'all' ? 'multi' : type;
-          const params: Record<string, string | number | boolean | undefined> = {
-            query,
-            include_adult: false,
-            language: lang,
-            page,
-            primary_release_year: type === 'movie' ? year : undefined,
-            first_air_date_year: type === 'tv' ? year : undefined,
-          };
-          const result = await cached(
-            context,
-            'search',
-            `${endpoint}:${lang}:${page}:${type === 'movie' || type === 'tv' ? (year ?? '') : ''}:${query.toLowerCase()}`,
-            async () => parse(SearchPage, await context.tmdb.get(`3/search/${endpoint}`, params)),
-          );
+          const load = (n: number) =>
+            cached(
+              context,
+              'search',
+              `${endpoint}:${lang}:${n}:${type === 'movie' || type === 'tv' ? (year ?? '') : ''}:${query.toLowerCase()}`,
+              async () =>
+                parse(
+                  SearchPage,
+                  await context.tmdb.get(`3/search/${endpoint}`, {
+                    query,
+                    include_adult: false,
+                    language: lang,
+                    page: n,
+                    primary_release_year: type === 'movie' ? year : undefined,
+                    first_air_date_year: type === 'tv' ? year : undefined,
+                  }),
+                ),
+            );
+          const region = context.defaults.region;
+          const set =
+            type === 'person'
+              ? undefined
+              : await serviceSet(context, input, type === 'tv' ? 'tv' : 'movie', region);
+          if (set !== undefined) {
+            const filtered = await filteredPage(context, set, region, page, async (n) => {
+              const result = await load(n);
+              const found: Title[] = [];
+              for (const item of result.value.results) {
+                const kind = type === 'all' ? item.media_type : type;
+                if (kind !== 'movie' && kind !== 'tv') continue;
+                const title = titleSummary(item, kind);
+                if (year !== undefined && title.year !== year) continue;
+                found.push(title);
+              }
+              return {
+                titles: found,
+                totalPages: result.value.total_pages,
+                tmdbCalls: tmdbCalls(result),
+              };
+            });
+            return filteredResult({ type }, set, page, filtered);
+          }
+          const result = await load(page);
 
           const results: (Title | PersonSummary)[] = [];
           for (const item of result.value.results) {
