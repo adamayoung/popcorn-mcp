@@ -22,6 +22,15 @@ CI (`.github/workflows/ci.yml`, workflow name `CI`) runs the same steps plus `np
 Node 22 and 24, and builds and starts the Docker image. `deploy.yml` pushes
 `ghcr.io/adamayoung/tv-mcp` and deploys to Azure App Service after CI passes on main.
 
+## Hosting
+
+- The app runs on an App Service plan shared with the other MCP servers (`asp-mcp-uksouth` in
+  `rg-mcp-shared`). The plan belongs to the `adamayoung/mcp-platform` repo: change its size or
+  settings there, never here. Everything else this app uses is in its own resource group.
+- Deploy only swaps the container image. The plan is set by `PLAN_ID` when an Owner runs
+  `infra/setup.sh`. Moving to a plan made in another resource group means recreating the web app:
+  read the `mcp-platform` README first.
+
 ## Non-negotiable rules
 
 1. **Read-only.** Every tool registers with `READ_ONLY` (`src/tools/result.ts`) and only sends
