@@ -1,8 +1,9 @@
 # Deploying to Azure App Service
 
-The server runs as a Linux container on Azure App Service, on an **existing** Linux App Service
-plan (Basic or higher, for Always On and managed certificates). It can share the plan with other
-apps. Everything else lives in its own resource group, `rg-tv-mcp`. App Service does the
+The server runs as a Linux container on Azure App Service, on the Linux App Service plan the MCP
+servers share: `asp-mcp-uksouth` in `rg-mcp-shared`. That plan belongs to
+[`adamayoung/mcp-platform`](https://github.com/adamayoung/mcp-platform): change its size or
+settings there, never here. Everything else lives in this app's own resource group, `rg-tv-mcp`. App Service does the
 public HTTPS (with a free managed certificate for a custom domain), restarts the container if
 `/healthz` fails, and keeps it warm with Always On.
 
@@ -51,8 +52,8 @@ The audit log is the app's JSON stdout, so it lands in the `AppServiceConsoleLog
 - **Your TMDb v4 account id** for `ALLOWED_USERS` (24 hex characters). If you don't know it, set
   any placeholder id, deploy, and try to sign in: the "not allowed" page shows your id. Re-run
   `setup.sh` with it.
-- **The plan's resource ID**, e.g. the plan the other MCP servers run on:
-  `az appservice plan show -g <plan rg> -n <plan name> --query id -o tsv`.
+- **The shared plan's resource ID:**
+  `az appservice plan show -g rg-mcp-shared -n asp-mcp-uksouth --query id -o tsv`.
 
 ## One-time setup
 
@@ -60,7 +61,7 @@ Signed in to the Azure CLI as a subscription Owner and the GitHub CLI as a repo 
 clone of the repo:
 
 ```bash
-PLAN_ID=$(az appservice plan show -g <plan rg> -n <plan name> --query id -o tsv) \
+PLAN_ID=$(az appservice plan show -g rg-mcp-shared -n asp-mcp-uksouth --query id -o tsv) \
 ALERT_EMAIL=you@example.com \
 ALLOWED_USERS=<your TMDb v4 account id> \
 CUSTOM_DOMAIN=tv.example.com \
@@ -178,9 +179,17 @@ See `.claude/skills/tv-smoke-test/SKILL.md` for running it against a local serve
 ## Sizing
 
 The app runs as a single instance (`numberOfWorkers: 1`): the EPG store (7 days of Sky listings,
-slimmed in memory), the TMDb cache, rate limits and used authorization codes all live in memory. On
-a shared Basic plan, check memory in **Diagnose and solve problems** after the first EPG sync if
-several apps share the plan.
+slimmed in memory), the TMDb cache, rate limits and used authorization codes all live in memory, so
+the shared plan stays at one instance too. Its size (B2) is set in `mcp-platform`; check memory in
+**Diagnose and solve problems** after the first EPG sync, and resize there if the apps outgrow it.
+
+### Moving to another plan
+
+Deploy only swaps the image, so the plan is whatever `PLAN_ID` was when `setup.sh` last ran. An app
+can only move between plans in the same resource group and region; any other move means deleting
+the web app (`az webapp delete --keep-empty-plan`) and re-running `setup.sh` with the new
+`PLAN_ID`. Save `ALLOWED_USERS`, `OAUTH_REDIRECT_URIS` and the image tag first. The `mcp-platform`
+README has the full steps.
 
 ## Logs
 
