@@ -51,8 +51,26 @@ describe('title_details', () => {
       attribution: JUSTWATCH_ATTRIBUTION,
       tmdbUrl: 'https://www.themoviedb.org/movie/550',
     });
-    const content = result.structuredContent as { cast: { name: string }[] };
+    const content = result.structuredContent as {
+      cast: { id: number; name: string; profileUrls?: Record<string, string> }[];
+    };
     expect(content.cast.map((c) => c.name)).toContain('Brad Pitt');
+    // Cast carry their id (for the person tool) and a profile photo at every size, when TMDb
+    // has one; the fixture has no poster or backdrop, so those are left out.
+    expect(content.cast[0]).toEqual({
+      id: expect.any(Number) as unknown,
+      name: 'Edward Norton',
+      character: expect.any(String) as unknown,
+      profileUrls: {
+        w45: 'https://image.tmdb.org/t/p/w45/5XBzD5WuTyVQZeS4nbcA3Yoimg.jpg',
+        w185: 'https://image.tmdb.org/t/p/w185/5XBzD5WuTyVQZeS4nbcA3Yoimg.jpg',
+        h632: 'https://image.tmdb.org/t/p/h632/5XBzD5WuTyVQZeS4nbcA3Yoimg.jpg',
+        original: 'https://image.tmdb.org/t/p/original/5XBzD5WuTyVQZeS4nbcA3Yoimg.jpg',
+      },
+    });
+    expect(content.cast.find((c) => c.name === 'Brad Pitt')).not.toHaveProperty('profileUrls');
+    expect(result.structuredContent).not.toHaveProperty('posterUrls');
+    expect(result.structuredContent).not.toHaveProperty('backdropUrls');
     expect(tmdb.state.requests).toEqual([
       'GET /3/movie/550?language=en-GB&append_to_response=credits%2Crelease_dates%2Cwatch%2Fproviders',
     ]);

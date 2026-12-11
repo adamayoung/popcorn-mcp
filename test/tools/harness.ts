@@ -6,6 +6,7 @@ import { type EpgSource, unavailableEpg } from '../../src/epg/types.js';
 import type { ToolContext } from '../../src/mcp/context.js';
 import { createMcpServer } from '../../src/mcp/server.js';
 import { TmdbApi } from '../../src/tmdb/api.js';
+import { DEFAULT_IMAGE_SIZES } from '../../src/tools/images.js';
 import { defaultToolModules, type ToolModule } from '../../src/tools/index.js';
 import { createLogger } from '../../src/util/logger.js';
 import { fakeTmdb, TMDB_TOKEN } from '../fakeTmdb.js';
@@ -18,15 +19,26 @@ export const NOW = Date.parse('2026-12-09T12:00:00Z');
  * An MCP client connected in memory to a server with every tool (or `modules`), over the fake
  * TMDb and the given EPG source. Set `tmdb.state.fixtures` for the endpoints a tool calls. One
  * cache and clock are shared across `call`s, as in the real server.
+ *
+ * TMDb's image sizes (/configuration) start out cached, so tests of other tools see only their
+ * own requests; set `coldImageSizes` to test fetching them.
  */
 export async function connect(
-  options: { modules?: readonly ToolModule[]; now?: number; epg?: EpgSource } = {},
+  options: {
+    modules?: readonly ToolModule[];
+    now?: number;
+    epg?: EpgSource;
+    coldImageSizes?: boolean;
+  } = {},
 ) {
   const tmdb = fakeTmdb();
   const clock = { now: options.now ?? NOW };
   const lines: string[] = [];
   const logger = createLogger({ level: 'debug', sink: (line) => lines.push(line) });
   const cache = new TtlCache({ now: () => clock.now });
+  if (options.coldImageSizes !== true) {
+    await cache.get('lookup', 'configuration', () => Promise.resolve(DEFAULT_IMAGE_SIZES));
+  }
   const context: ToolContext = {
     session: new TvSession(ACCOUNT_ID),
     tmdb: new TmdbApi({

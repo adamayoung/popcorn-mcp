@@ -4,18 +4,19 @@ import { jsonResult, READ_ONLY, runTool } from './result.js';
 import {
   asOf,
   cached,
-  imageUrl,
   languageInput,
   ListItem,
   type MediaType,
   type Title,
+  titleAndYear,
+  titleImages,
   titleSummary,
   tmdbCalls,
   tmdbIdInput,
   tmdbUrl,
   trimText,
-  yearOf,
 } from './shared.js';
+import { type ImageUrls, imageSizes, imageUrls } from './images.js';
 import type { ToolModule } from './types.js';
 
 const Credit = ListItem.extend({
@@ -54,6 +55,8 @@ interface FilmographyEntry {
   title: string;
   year?: number;
   role?: string;
+  posterUrls?: ImageUrls;
+  backdropUrls?: ImageUrls;
 }
 
 interface Work {
@@ -111,6 +114,7 @@ export const personTools: ToolModule = {
             ),
           );
           const person = result.value;
+          const images = await imageSizes(context);
           const department = person.known_for_department ?? undefined;
           const credits = person.combined_credits;
           // Known for: their main department's work (acting roles for an actor, and so on).
@@ -120,26 +124,21 @@ export const personTools: ToolModule = {
               : credits.crew.filter((c) => c.department === department);
           const knownFor: Title[] = works(main.length > 0 ? main : credits.cast)
             .slice(0, KNOWN_FOR)
-            .map((work) => titleSummary(work.item, work.type));
+            .map((work) => titleSummary(work.item, work.type, images.sizes));
           const filmography: FilmographyEntry[] = works([...credits.cast, ...credits.crew])
             .slice(0, FILMOGRAPHY)
-            .map((work) => {
-              const year = yearOf(
-                work.type === 'movie' ? work.item.release_date : work.item.first_air_date,
-              );
-              return {
-                id: work.item.id,
-                type: work.type,
-                title: titleSummary(work.item, work.type).title,
-                ...(year === undefined ? {} : { year }),
-                ...(work.roles.length === 0 ? {} : { role: work.roles.join('; ') }),
-              };
-            });
+            .map((work) => ({
+              id: work.item.id,
+              type: work.type,
+              ...titleAndYear(work.item, work.type),
+              ...(work.roles.length === 0 ? {} : { role: work.roles.join('; ') }),
+              ...titleImages(work.item, images.sizes),
+            }));
           const born = isoDate(person.birthday);
           const died = isoDate(person.deathday);
           const place = person.place_of_birth?.trim();
           const bio = trimText(person.biography, BIO_CHARS);
-          const profile = imageUrl(person.profile_path, 'w185');
+          const profile = imageUrls(person.profile_path, images.sizes.profile);
           return jsonResult(
             {
               id: person.id,
@@ -149,13 +148,13 @@ export const personTools: ToolModule = {
               ...(died === undefined ? {} : { died }),
               ...(place === undefined || place === '' ? {} : { placeOfBirth: place }),
               ...(bio === undefined ? {} : { bio }),
-              ...(profile === undefined ? {} : { profileUrl: profile }),
+              ...(profile === undefined ? {} : { profileUrls: profile }),
               knownFor,
               filmography,
               tmdbUrl: tmdbUrl('person', person.id),
               asOf: asOf(result),
             },
-            { count: filmography.length, tmdbCalls: tmdbCalls(result) },
+            { count: filmography.length, tmdbCalls: tmdbCalls(result) + images.tmdbCalls },
           );
         }),
     );

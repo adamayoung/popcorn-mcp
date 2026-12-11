@@ -5,7 +5,6 @@ import { jsonResult, READ_ONLY, runTool } from './result.js';
 import {
   asOf,
   cached,
-  imageUrl,
   languageInput,
   ListItem,
   pageInput,
@@ -15,6 +14,7 @@ import {
   tmdbCalls,
   tmdbUrl,
 } from './shared.js';
+import { type ImageSizes, type ImageUrls, imageSizes, imageUrls } from './images.js';
 import type { ToolModule } from './types.js';
 
 /** A search/multi or search/person item: a movie, a series or a person. */
@@ -37,12 +37,13 @@ export interface PersonSummary {
   name: string;
   knownForDepartment?: string;
   knownFor: string[];
-  profileUrl?: string;
+  /** Profile photo at every TMDb size, keyed by size (w45 … original). */
+  profileUrls?: ImageUrls;
   tmdbUrl: string;
 }
 
-function personSummary(item: SearchItem): PersonSummary {
-  const profile = imageUrl(item.profile_path, 'w185');
+function personSummary(item: SearchItem, sizes: ImageSizes): PersonSummary {
+  const profile = imageUrls(item.profile_path, sizes.profile);
   const department = item.known_for_department ?? undefined;
   return {
     id: item.id,
@@ -53,7 +54,7 @@ function personSummary(item: SearchItem): PersonSummary {
       .map((work) => work.title ?? work.name ?? '')
       .filter((title) => title !== '')
       .slice(0, 3),
-    ...(profile === undefined ? {} : { profileUrl: profile }),
+    ...(profile === undefined ? {} : { profileUrls: profile }),
     tmdbUrl: tmdbUrl('person', item.id),
   };
 }
@@ -118,6 +119,7 @@ export const searchTools: ToolModule = {
                   }),
                 ),
             );
+          const images = await imageSizes(context);
           const region = context.defaults.region;
           const set =
             type === 'person'
@@ -130,14 +132,14 @@ export const searchTools: ToolModule = {
               for (const item of result.value.results) {
                 const kind = type === 'all' ? item.media_type : type;
                 if (kind !== 'movie' && kind !== 'tv') continue;
-                const title = titleSummary(item, kind);
+                const title = titleSummary(item, kind, images.sizes);
                 if (year !== undefined && title.year !== year) continue;
                 found.push(title);
               }
               return {
                 titles: found,
                 totalPages: result.value.total_pages,
-                tmdbCalls: tmdbCalls(result),
+                tmdbCalls: tmdbCalls(result) + (n === page ? images.tmdbCalls : 0),
               };
             });
             return filteredResult({ type }, set, page, filtered);
@@ -149,9 +151,9 @@ export const searchTools: ToolModule = {
             const kind = type === 'all' ? item.media_type : type;
             if (kind === 'person') {
               if (type === 'all' && year !== undefined) continue;
-              results.push(personSummary(item));
+              results.push(personSummary(item, images.sizes));
             } else if (kind === 'movie' || kind === 'tv') {
-              const title = titleSummary(item, kind);
+              const title = titleSummary(item, kind, images.sizes);
               if (type === 'all' && year !== undefined && title.year !== year) continue;
               results.push(title);
             }
@@ -166,7 +168,7 @@ export const searchTools: ToolModule = {
               ...(note === undefined ? {} : { note }),
               asOf: asOf(result),
             },
-            { count: results.length, tmdbCalls: tmdbCalls(result) },
+            { count: results.length, tmdbCalls: tmdbCalls(result) + images.tmdbCalls },
           );
         }),
     );

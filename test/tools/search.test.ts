@@ -39,7 +39,21 @@ describe('search', () => {
       overview: expect.stringMatching(/^Princess Leia/) as unknown,
       rating: 8.2,
       votes: 18528,
-      posterUrl: 'https://image.tmdb.org/t/p/w342/6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg',
+      posterUrls: {
+        w92: 'https://image.tmdb.org/t/p/w92/6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg',
+        w154: 'https://image.tmdb.org/t/p/w154/6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg',
+        w185: 'https://image.tmdb.org/t/p/w185/6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg',
+        w342: 'https://image.tmdb.org/t/p/w342/6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg',
+        w500: 'https://image.tmdb.org/t/p/w500/6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg',
+        w780: 'https://image.tmdb.org/t/p/w780/6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg',
+        original: 'https://image.tmdb.org/t/p/original/6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg',
+      },
+      backdropUrls: {
+        w300: 'https://image.tmdb.org/t/p/w300/aDYSnJAK0BTVeE8osOy22Kz3SXY.jpg',
+        w780: 'https://image.tmdb.org/t/p/w780/aDYSnJAK0BTVeE8osOy22Kz3SXY.jpg',
+        w1280: 'https://image.tmdb.org/t/p/w1280/aDYSnJAK0BTVeE8osOy22Kz3SXY.jpg',
+        original: 'https://image.tmdb.org/t/p/original/aDYSnJAK0BTVeE8osOy22Kz3SXY.jpg',
+      },
       tmdbUrl: 'https://www.themoviedb.org/movie/11',
     });
     expect(data.results[2]).toMatchObject({ id: 83867, type: 'tv', title: 'Star Wars: Andor' });
@@ -49,10 +63,15 @@ describe('search', () => {
       name: 'Tom Hanks',
       knownForDepartment: 'Acting',
       knownFor: ['Forrest Gump', 'Toy Story', 'The Green Mile'],
-      profileUrl: 'https://image.tmdb.org/t/p/w185/xndWFsBlClOJFRdhSt4NBwiPq2o.jpg',
+      profileUrls: {
+        w45: 'https://image.tmdb.org/t/p/w45/xndWFsBlClOJFRdhSt4NBwiPq2o.jpg',
+        w185: 'https://image.tmdb.org/t/p/w185/xndWFsBlClOJFRdhSt4NBwiPq2o.jpg',
+        h632: 'https://image.tmdb.org/t/p/h632/xndWFsBlClOJFRdhSt4NBwiPq2o.jpg',
+        original: 'https://image.tmdb.org/t/p/original/xndWFsBlClOJFRdhSt4NBwiPq2o.jpg',
+      },
       tmdbUrl: 'https://www.themoviedb.org/person/31',
     });
-    expect(JSON.stringify(data).length).toBeLessThan(10_000);
+    expect(JSON.stringify(data).length).toBeLessThan(15_000);
     expect(audits(lines)[0]?.details).toEqual({ count: 9, tmdbCalls: 1 });
     expectNoSecrets([...lines, JSON.stringify(result)]);
   });

@@ -22,6 +22,7 @@ import {
   tmdbIdInput,
 } from './shared.js';
 import type { ToolContext } from '../mcp/context.js';
+import { type ImageSizes, imageSizes } from './images.js';
 import type { ToolModule } from './types.js';
 
 const ListPage = paged(ListItem);
@@ -47,10 +48,10 @@ const nameOrId = z.union([z.string().trim().min(1).max(60), z.number().int().pos
 const yearInput = z.number().int().min(1870).max(2100).optional();
 
 /** The page's titles; `type` for typed lists, or each item's media_type (people dropped). */
-function titles(items: readonly ListItem[], type?: MediaType) {
+function titles(items: readonly ListItem[], sizes: ImageSizes, type?: MediaType) {
   return items.flatMap((item) => {
     const kind = type ?? item.media_type;
-    return kind === 'movie' || kind === 'tv' ? [titleSummary(item, kind)] : [];
+    return kind === 'movie' || kind === 'tv' ? [titleSummary(item, kind, sizes)] : [];
   });
 }
 
@@ -172,7 +173,8 @@ export const discoverTools: ToolModule = {
           const result = await cached(context, 'list', `discover:${type}:${key}`, async () =>
             parse(ListPage, await context.tmdb.get(`3/discover/${type}`, query)),
           );
-          const results = titles(result.value.results, type);
+          const images = await imageSizes(context);
+          const results = titles(result.value.results, images.sizes, type);
           return jsonResult(
             {
               providers: providers.map((p) => p.name),
@@ -189,7 +191,11 @@ export const discoverTools: ToolModule = {
             },
             {
               count: results.length,
-              tmdbCalls: providerCalls + (genreResult?.tmdbCalls ?? 0) + tmdbCalls(result),
+              tmdbCalls:
+                providerCalls +
+                (genreResult?.tmdbCalls ?? 0) +
+                tmdbCalls(result) +
+                images.tmdbCalls,
             },
           );
         }),
@@ -235,21 +241,30 @@ export const discoverTools: ToolModule = {
                   }),
                 ),
             );
+          const images = await imageSizes(context);
           const region = context.defaults.region;
           const set = await serviceSet(context, input, type === 'tv' ? 'tv' : 'movie', region);
           if (set !== undefined) {
             const filtered = await filteredPage(context, set, region, page, async (n) => {
               const result = await load(n);
               return {
-                titles: titles(result.value.results, type === 'all' ? undefined : type),
+                titles: titles(
+                  result.value.results,
+                  images.sizes,
+                  type === 'all' ? undefined : type,
+                ),
                 totalPages: result.value.total_pages,
-                tmdbCalls: tmdbCalls(result),
+                tmdbCalls: tmdbCalls(result) + (n === page ? images.tmdbCalls : 0),
               };
             });
             return filteredResult({ type, window }, set, page, filtered);
           }
           const result = await load(page);
-          const results = titles(result.value.results, type === 'all' ? undefined : type);
+          const results = titles(
+            result.value.results,
+            images.sizes,
+            type === 'all' ? undefined : type,
+          );
           return jsonResult(
             {
               type,
@@ -259,7 +274,7 @@ export const discoverTools: ToolModule = {
               totalPages: result.value.total_pages,
               asOf: asOf(result),
             },
-            { count: results.length, tmdbCalls: tmdbCalls(result) },
+            { count: results.length, tmdbCalls: tmdbCalls(result) + images.tmdbCalls },
           );
         }),
     );
@@ -292,7 +307,8 @@ export const discoverTools: ToolModule = {
             `basic:${type}:${tmdbId}:${lang}`,
             async () => parse(ListItem, await context.tmdb.get(path, { language: lang })),
           );
-          const based = titleSummary(basis.value, type);
+          const images = await imageSizes(context);
+          const based = titleSummary(basis.value, type, images.sizes);
           const basedOn = {
             id: based.id,
             type,
@@ -303,14 +319,22 @@ export const discoverTools: ToolModule = {
           const set = await serviceSet(context, input, type, region);
           if (set !== undefined) {
             const filtered = await filteredPage(context, set, region, page, (n) =>
-              recommendationPage(context, path, tmdbId, type, lang, n),
+              recommendationPage(context, images.sizes, path, tmdbId, type, lang, n),
             );
             return filteredResult({ basedOn }, set, page, {
               ...filtered,
-              tmdbCalls: filtered.tmdbCalls + tmdbCalls(basis),
+              tmdbCalls: filtered.tmdbCalls + tmdbCalls(basis) + images.tmdbCalls,
             });
           }
-          const result = await recommendationPage(context, path, tmdbId, type, lang, page);
+          const result = await recommendationPage(
+            context,
+            images.sizes,
+            path,
+            tmdbId,
+            type,
+            lang,
+            page,
+          );
           return jsonResult(
             {
               basedOn,
@@ -319,7 +343,10 @@ export const discoverTools: ToolModule = {
               totalPages: result.totalPages,
               asOf: result.asOf,
             },
-            { count: result.titles.length, tmdbCalls: result.tmdbCalls + tmdbCalls(basis) },
+            {
+              count: result.titles.length,
+              tmdbCalls: result.tmdbCalls + tmdbCalls(basis) + images.tmdbCalls,
+            },
           );
         }),
     );
@@ -329,6 +356,7 @@ export const discoverTools: ToolModule = {
 /** One page of recommendations: /recommendations and /similar blended, best first. */
 async function recommendationPage(
   context: ToolContext,
+  sizes: ImageSizes,
   path: string,
   tmdbId: number,
   type: MediaType,
@@ -354,6 +382,7 @@ async function recommendationPage(
   return {
     titles: titles(
       [...merged.values()].sort((a, b) => b.score - a.score).map((entry) => entry.item),
+      sizes,
       type,
     ),
     totalPages: Math.max(result.value.total_pages, similar.value.total_pages),

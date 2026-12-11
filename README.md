@@ -30,6 +30,11 @@ data). It speaks the Streamable HTTP transport on a single URL, `/mcp`. Every to
 
 <!-- tools:end -->
 
+**Images.** Every movie and series in a result carries `posterUrls` and `backdropUrls`, and every
+person (search results, `person`, `title_details` cast) `profileUrls`: a full URL for each size
+TMDb serves, keyed by size (`w92` … `original`). The sizes come from TMDb's `/configuration`,
+cached for a day. A title or person with no image has no field.
+
 Defaults: country `GB`, language `en-GB`, times in `Europe/London`, Sky region East Midlands HD.
 Each tool takes overrides.
 
