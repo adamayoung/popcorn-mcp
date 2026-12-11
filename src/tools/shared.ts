@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import type { CacheKind, Cached } from '../cache.js';
 import type { ToolContext } from '../mcp/context.js';
-import { TMDB_IMAGE_URL, TMDB_WEB_URL } from '../tmdb/urls.js';
+import { id, parse } from '../tmdb/api.js';
+import { TMDB_WEB_URL } from '../tmdb/urls.js';
+import { imagePath, imageUrl, POSTER_URL_SIZE } from './images.js';
 
 export type MediaType = 'movie' | 'tv';
 
@@ -84,12 +86,6 @@ export function yearOf(date: string | null | undefined): number | undefined {
   return match?.[1] === undefined ? undefined : Number(match[1]);
 }
 
-/** A full image URL from a TMDb image path, or undefined. Sizes: w185 profiles, w342 posters. */
-export function imageUrl(path: string | null | undefined, size = 'w342'): string | undefined {
-  if (path === null || path === undefined || !/^\/[A-Za-z0-9._-]+$/.test(path)) return undefined;
-  return `${TMDB_IMAGE_URL}${size}${path}`;
-}
-
 /** The title's or person's page on themoviedb.org. */
 export function tmdbUrl(type: MediaType | 'person', id: number): string {
   return `${TMDB_WEB_URL}${type}/${id}`;
@@ -113,6 +109,7 @@ export const ListItem = z.object({
   vote_average: z.number().optional(),
   vote_count: z.number().optional(),
   poster_path: z.string().nullish(),
+  backdrop_path: z.string().nullish(),
 });
 export type ListItem = z.infer<typeof ListItem>;
 
@@ -125,26 +122,62 @@ export interface Title {
   overview?: string;
   rating?: number;
   votes?: number;
-  posterUrl?: string;
+  /** Image paths, or null when TMDb has none; any size is `images.base + size + path`. */
+  posterPath: string | null;
+  backdropPath: string | null;
+  /** The poster at w342, ready to use, or null. */
+  posterUrl: string | null;
   tmdbUrl: string;
+}
+
+/** A title's name and year: `title`/`release_date` for movies, `name`/`first_air_date` for TV. */
+export function titleAndYear(
+  item: Pick<ListItem, 'title' | 'name' | 'release_date' | 'first_air_date'>,
+  type: MediaType,
+): { title: string; year?: number } {
+  const year = yearOf(type === 'movie' ? item.release_date : item.first_air_date);
+  return {
+    title: (type === 'movie' ? item.title : item.name) ?? item.title ?? item.name ?? '',
+    ...(year === undefined ? {} : { year }),
+  };
+}
+
+/** A title's image fields. Results that carry them also carry `imagesBlock()` once. */
+export function titleImages(
+  item: Pick<ListItem, 'poster_path' | 'backdrop_path'>,
+): Pick<Title, 'posterPath' | 'backdropPath' | 'posterUrl'> {
+  return {
+    posterPath: imagePath(item.poster_path),
+    backdropPath: imagePath(item.backdrop_path),
+    posterUrl: imageUrl(item.poster_path, POSTER_URL_SIZE),
+  };
 }
 
 /** Shape a TMDb list item. `type` is required unless the item carries `media_type`. */
 export function titleSummary(item: ListItem, type: MediaType): Title {
-  const year = yearOf(type === 'movie' ? item.release_date : item.first_air_date);
   const overview = trimText(item.overview);
   const score = rating(item.vote_average, item.vote_count);
-  const poster = imageUrl(item.poster_path);
   return {
     id: item.id,
     type,
-    title: (type === 'movie' ? item.title : item.name) ?? item.title ?? item.name ?? '',
-    ...(year === undefined ? {} : { year }),
+    ...titleAndYear(item, type),
     ...(overview === undefined ? {} : { overview }),
     ...(score === undefined ? {} : { rating: score, votes: item.vote_count }),
-    ...(poster === undefined ? {} : { posterUrl: poster }),
+    ...titleImages(item),
     tmdbUrl: tmdbUrl(type, item.id),
   };
+}
+
+/** A movie's or series' basic details (no append_to_response), cached as `details`. */
+export function loadBasic(
+  context: ToolContext,
+  type: MediaType,
+  tmdbId: number,
+  language: string,
+): Promise<Cached<ListItem>> {
+  return cached(context, 'details', `basic:${type}:${tmdbId}:${language}`, async () =>
+    parse(ListItem, await context.tmdb.get(`3/${type}/${id(tmdbId)}`, { language })),
+  );
 }
 
 /** A TMDb paged list: `{ page, results, total_pages }`. */

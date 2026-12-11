@@ -192,15 +192,83 @@ describe('whats_on', () => {
     expect(data).toMatchObject({ stale: true, asOf: GENERATED_AT });
   });
 
-  it('keeps a full page well under 10 KB', async () => {
-    const { result } = await (
-      await setup()
-    ).call('whats_on', {
-      at: '06:00',
-      until: '23:59',
-      limit: 40,
-    });
+  it('keeps a default page, with images, under 10 KB', async () => {
+    const { call, tmdb } = await setup();
+    const args = { at: '06:00', until: '23:59' };
+    const first = await call('whats_on', args);
+    // Give every matched title a poster and backdrop, then ask again (failures aren't cached).
+    for (const row of rows(first.data)) {
+      const match = row.tmdb as { id: number; type: string } | undefined;
+      if (match === undefined) continue;
+      tmdb.state.fixtures.set(`GET /3/${match.type}/${match.id}`, {
+        id: match.id,
+        poster_path: '/9xjZS2rlVxm8SFx8kPC3aIGCOYQ.jpg',
+        backdrop_path: '/vL5LR6WdxWPjLPFRLe133jXWsh5.jpg',
+      });
+    }
+    const { result, data } = await call('whats_on', args);
+    expect(rows(data)).toHaveLength(25);
+    expect(rows(data).filter((r) => r.posterUrl !== undefined).length).toBeGreaterThan(10);
     expect(JSON.stringify(result.structuredContent).length).toBeLessThan(10_000);
+  });
+
+  it('adds TMDb images to airings matched to TMDb, once per title', async () => {
+    const { call, tmdb, lines } = await setup();
+    tmdb.state.fixtures.set('GET /3/tv/8106', {
+      id: 8106,
+      name: 'Homes Under the Hammer',
+      poster_path: '/hUtH.jpg',
+      backdrop_path: null,
+    });
+    const { result, data } = await call('whats_on');
+    expect(result.isError).toBeFalsy();
+    const airings = rows(data);
+    expect(airings[0]).toMatchObject({
+      tmdb: { id: 8106, type: 'tv' },
+      posterPath: '/hUtH.jpg',
+      backdropPath: null,
+      posterUrl: 'https://image.tmdb.org/t/p/w342/hUtH.jpg',
+    });
+    // TMDb couldn't answer for the others (404 here): no image fields, and still an answer.
+    for (const airing of airings.slice(1)) expect(airing).not.toHaveProperty('posterPath');
+    expect(data.images).toEqual({
+      base: 'https://image.tmdb.org/t/p/',
+      posterSizes: ['w92', 'w154', 'w185', 'w342', 'w500', 'w780', 'original'],
+      backdropSizes: ['w300', 'w780', 'w1280', 'original'],
+      profileSizes: ['w45', 'w185', 'h632', 'original'],
+    });
+    const lookups = tmdb.state.requests.length;
+    expect(tmdb.state.requests).toContain('GET /3/tv/8106?language=en-GB');
+    expect(new Set(tmdb.state.requests).size).toBe(lookups);
+    expect(audits(lines)[0]?.details).toMatchObject({ tmdbCalls: lookups });
+
+    // A repeat is served from cache for the title that answered.
+    await call('whats_on');
+    expect(tmdb.state.requests.filter((r) => r.startsWith('GET /3/tv/8106'))).toHaveLength(1);
+    expectNoSecrets([...lines, JSON.stringify(result)]);
+  });
+
+  it('adds images in channel_schedule and find_on_tv too', async () => {
+    const { call, tmdb } = await setup();
+    tmdb.state.fixtures.set('GET /3/movie/616651', {
+      id: 616651,
+      title: 'Stillwater',
+      poster_path: '/still.jpg',
+      backdrop_path: '/water.jpg',
+    });
+    const found = await call('find_on_tv', { tmdb_id: 616651, type: 'movie' });
+    expect(rows(found.data)[0]).toMatchObject({
+      posterPath: '/still.jpg',
+      backdropPath: '/water.jpg',
+      posterUrl: 'https://image.tmdb.org/t/p/w342/still.jpg',
+    });
+    expect(found.data.images).toMatchObject({ base: 'https://image.tmdb.org/t/p/' });
+    const schedule = await call('channel_schedule', { channel: 'Film4' });
+    expect(rows(schedule.data).find((r) => r.title === 'Stillwater')).toMatchObject({
+      posterPath: '/still.jpg',
+    });
+    expect(schedule.data.images).toMatchObject({ base: 'https://image.tmdb.org/t/p/' });
+    expect(tmdb.state.requests.filter((r) => r.startsWith('GET /3/movie/616651'))).toHaveLength(1);
   });
 
   it('adds descriptions only when asked', async () => {

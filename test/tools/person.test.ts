@@ -9,6 +9,9 @@ interface Credit {
   year?: number;
   role?: string;
   votes?: number;
+  posterPath?: string | null;
+  backdropPath?: string | null;
+  posterUrl?: string | null;
 }
 interface PersonResult {
   id: number;
@@ -18,7 +21,8 @@ interface PersonResult {
   died?: string;
   placeOfBirth?: string;
   bio?: string;
-  profileUrl?: string;
+  profilePath: string | null;
+  profileUrl: string | null;
   knownFor: { id: number; title: string }[];
   filmography: Credit[];
   tmdbUrl: string;
@@ -40,7 +44,9 @@ describe('person', () => {
       knownForDepartment: 'Acting',
       born: '1956-07-09',
       placeOfBirth: 'Concord, California, USA',
+      profilePath: '/xndWFsBlClOJFRdhSt4NBwiPq2o.jpg',
       profileUrl: 'https://image.tmdb.org/t/p/w185/xndWFsBlClOJFRdhSt4NBwiPq2o.jpg',
+      images: { base: 'https://image.tmdb.org/t/p/' },
       tmdbUrl: 'https://www.themoviedb.org/person/31',
     });
     expect(data.died).toBeUndefined();
@@ -55,12 +61,20 @@ describe('person', () => {
     ]);
     expect(data.knownFor[0]).toMatchObject({ id: 13, type: 'movie', year: 1994 });
     expect(data.filmography).toHaveLength(20);
-    expect(data.filmography[0]).toEqual({
+    expect(data.filmography[0]).toMatchObject({
       id: 13,
       type: 'movie',
       title: 'Forrest Gump',
       year: 1994,
       role: 'Forrest Gump',
+      posterPath: '/arw2vcBveWOVZr6pxd9XTd1TdQa.jpg',
+      backdropPath: '/3h1JZGDhZ8nzxdgvkxha0qBqi05.jpg',
+      posterUrl: 'https://image.tmdb.org/t/p/w342/arw2vcBveWOVZr6pxd9XTd1TdQa.jpg',
+    });
+    expect(data.filmography[0]).toMatchObject({
+      posterPath: '/arw2vcBveWOVZr6pxd9XTd1TdQa.jpg',
+      backdropPath: '/3h1JZGDhZ8nzxdgvkxha0qBqi05.jpg',
+      posterUrl: 'https://image.tmdb.org/t/p/w342/arw2vcBveWOVZr6pxd9XTd1TdQa.jpg',
     });
     // Cast and crew credits on one title merge into one line.
     expect(data.filmography.find((c) => c.title === 'Cast Away')?.role).toBe(

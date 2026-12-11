@@ -45,8 +45,12 @@ Node 22 and 24, and builds and starts the Docker image. `deploy.yml` pushes
    checked to stay under its base, ids validated with `id()` before they go into a path, user text
    only in query parameters.
 4. **Lean outputs.** Never return raw TMDb or EPG JSON. Titles use `titleSummary()` (id, type,
-   title, year, overview cut to 200 chars, rating, poster URL, TMDb URL); airings use the `Airing`
-   shape (`src/epg/types.ts`). A page of results should stay well under 10 KB.
+   title, year, overview cut to 200 chars, rating, `posterPath`, `backdropPath`, a w342
+   `posterUrl`, TMDb URL); people carry `profilePath` and a w185 `profileUrl`. Image fields are
+   null when TMDb has none (the one exception to "omit, never null"), and a result with them
+   carries one `images` block (`imagesBlock()`: base URL and sizes from TMDb's /configuration,
+   `src/tools/images.ts`). Airings use the `Airing` shape (`src/epg/types.ts`), plus the image
+   fields of their TMDb match. A page of results should stay under 10 KB.
 5. **JustWatch attribution.** Any result with watch-provider data carries
    `attribution: JUSTWATCH_ATTRIBUTION` (`src/tmdb/urls.ts`). TMDb's terms require it.
 6. **EPG gotchas.** `channelNumber` is an opaque string (radio `"0101"` is not TV `"101"`); use

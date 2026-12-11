@@ -51,8 +51,29 @@ describe('title_details', () => {
       attribution: JUSTWATCH_ATTRIBUTION,
       tmdbUrl: 'https://www.themoviedb.org/movie/550',
     });
-    const content = result.structuredContent as { cast: { name: string }[] };
+    const content = result.structuredContent as {
+      cast: { id: number; name: string; profilePath: string | null; profileUrl: string | null }[];
+    };
     expect(content.cast.map((c) => c.name)).toContain('Brad Pitt');
+    // Cast carry their id (for the person tool) and profile photo; the fixture has no poster or
+    // backdrop, so those are null.
+    expect(content.cast[0]).toEqual({
+      id: expect.any(Number) as unknown,
+      name: 'Edward Norton',
+      character: expect.any(String) as unknown,
+      profilePath: '/5XBzD5WuTyVQZeS4nbcA3Yoimg.jpg',
+      profileUrl: 'https://image.tmdb.org/t/p/w185/5XBzD5WuTyVQZeS4nbcA3Yoimg.jpg',
+    });
+    expect(content.cast.find((c) => c.name === 'Brad Pitt')).toMatchObject({
+      profilePath: null,
+      profileUrl: null,
+    });
+    expect(result.structuredContent).toMatchObject({
+      posterPath: null,
+      backdropPath: null,
+      posterUrl: null,
+      images: { base: 'https://image.tmdb.org/t/p/' },
+    });
     expect(tmdb.state.requests).toEqual([
       'GET /3/movie/550?language=en-GB&append_to_response=credits%2Crelease_dates%2Cwatch%2Fproviders',
     ]);

@@ -67,8 +67,10 @@ server.registerTool(
 - Reuse the shared inputs in `src/tools/shared.ts`; `.describe()` every field and bound every
   string, array and number.
 - Validate ids with `id()` before they go into a path; user text only goes in query parameters.
-- Titles go out through `titleSummary()`, airings in the `Airing` shape with `londonIso()`. Keep
-  a page well under 10 KB. Optional fields are omitted, not null.
+- Titles go out through `titleSummary()`, airings in the `Airing` shape with `londonIso()`. A
+  result with titles, people or airings carries `images: imagesBlock((await
+imageSizes(context)).sizes)` once and appends `IMAGES_NOTE` to its description. Keep a page
+  under 10 KB. Optional fields are omitted, not null (image paths and URLs are the exception).
 - Audit `details` are counts and `tmdbCalls`, never queries or ids.
 - A new module goes in `src/tools/index.ts`; module order is README order.
 - A tool that lists titles should consider taking `...myServicesInputs` and answering through

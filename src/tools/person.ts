@@ -4,18 +4,26 @@ import { jsonResult, READ_ONLY, runTool } from './result.js';
 import {
   asOf,
   cached,
-  imageUrl,
   languageInput,
   ListItem,
   type MediaType,
   type Title,
+  titleAndYear,
+  titleImages,
   titleSummary,
   tmdbCalls,
   tmdbIdInput,
   tmdbUrl,
   trimText,
-  yearOf,
 } from './shared.js';
+import {
+  imagePath,
+  imagesBlock,
+  imageSizes,
+  imageUrl,
+  PROFILE_URL_SIZE,
+  IMAGES_NOTE,
+} from './images.js';
 import type { ToolModule } from './types.js';
 
 const Credit = ListItem.extend({
@@ -54,6 +62,9 @@ interface FilmographyEntry {
   title: string;
   year?: number;
   role?: string;
+  posterPath: string | null;
+  backdropPath: string | null;
+  posterUrl: string | null;
 }
 
 interface Work {
@@ -94,7 +105,8 @@ export const personTools: ToolModule = {
         description:
           "An actor's or film-maker's short bio, what they're best known for and their most " +
           'notable work (top 20 by TMDb votes, with role). Use for "what has Florence Pugh been ' +
-          'in?" or "who is Denis Villeneuve?". Get the id from search with type person first.',
+          'in?" or "who is Denis Villeneuve?". Get the id from search with type person first.' +
+          IMAGES_NOTE,
         inputSchema: { id: tmdbIdInput, language: languageInput },
         annotations: READ_ONLY,
       },
@@ -111,6 +123,7 @@ export const personTools: ToolModule = {
             ),
           );
           const person = result.value;
+          const images = await imageSizes(context);
           const department = person.known_for_department ?? undefined;
           const credits = person.combined_credits;
           // Known for: their main department's work (acting roles for an actor, and so on).
@@ -123,23 +136,17 @@ export const personTools: ToolModule = {
             .map((work) => titleSummary(work.item, work.type));
           const filmography: FilmographyEntry[] = works([...credits.cast, ...credits.crew])
             .slice(0, FILMOGRAPHY)
-            .map((work) => {
-              const year = yearOf(
-                work.type === 'movie' ? work.item.release_date : work.item.first_air_date,
-              );
-              return {
-                id: work.item.id,
-                type: work.type,
-                title: titleSummary(work.item, work.type).title,
-                ...(year === undefined ? {} : { year }),
-                ...(work.roles.length === 0 ? {} : { role: work.roles.join('; ') }),
-              };
-            });
+            .map((work) => ({
+              id: work.item.id,
+              type: work.type,
+              ...titleAndYear(work.item, work.type),
+              ...(work.roles.length === 0 ? {} : { role: work.roles.join('; ') }),
+              ...titleImages(work.item),
+            }));
           const born = isoDate(person.birthday);
           const died = isoDate(person.deathday);
           const place = person.place_of_birth?.trim();
           const bio = trimText(person.biography, BIO_CHARS);
-          const profile = imageUrl(person.profile_path, 'w185');
           return jsonResult(
             {
               id: person.id,
@@ -149,13 +156,15 @@ export const personTools: ToolModule = {
               ...(died === undefined ? {} : { died }),
               ...(place === undefined || place === '' ? {} : { placeOfBirth: place }),
               ...(bio === undefined ? {} : { bio }),
-              ...(profile === undefined ? {} : { profileUrl: profile }),
+              profilePath: imagePath(person.profile_path),
+              profileUrl: imageUrl(person.profile_path, PROFILE_URL_SIZE),
               knownFor,
               filmography,
+              images: imagesBlock(images.sizes),
               tmdbUrl: tmdbUrl('person', person.id),
               asOf: asOf(result),
             },
-            { count: filmography.length, tmdbCalls: tmdbCalls(result) },
+            { count: filmography.length, tmdbCalls: tmdbCalls(result) + images.tmdbCalls },
           );
         }),
     );

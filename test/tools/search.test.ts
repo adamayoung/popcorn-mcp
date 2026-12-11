@@ -39,6 +39,8 @@ describe('search', () => {
       overview: expect.stringMatching(/^Princess Leia/) as unknown,
       rating: 8.2,
       votes: 18528,
+      posterPath: '/6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg',
+      backdropPath: '/aDYSnJAK0BTVeE8osOy22Kz3SXY.jpg',
       posterUrl: 'https://image.tmdb.org/t/p/w342/6FfCtAuVAW8XJjZ7eWeLibRLWTw.jpg',
       tmdbUrl: 'https://www.themoviedb.org/movie/11',
     });
@@ -49,8 +51,13 @@ describe('search', () => {
       name: 'Tom Hanks',
       knownForDepartment: 'Acting',
       knownFor: ['Forrest Gump', 'Toy Story', 'The Green Mile'],
+      profilePath: '/xndWFsBlClOJFRdhSt4NBwiPq2o.jpg',
       profileUrl: 'https://image.tmdb.org/t/p/w185/xndWFsBlClOJFRdhSt4NBwiPq2o.jpg',
       tmdbUrl: 'https://www.themoviedb.org/person/31',
+    });
+    expect((data as unknown as { images: unknown }).images).toMatchObject({
+      base: 'https://image.tmdb.org/t/p/',
+      posterSizes: ['w92', 'w154', 'w185', 'w342', 'w500', 'w780', 'original'],
     });
     expect(JSON.stringify(data).length).toBeLessThan(10_000);
     expect(audits(lines)[0]?.details).toEqual({ count: 9, tmdbCalls: 1 });

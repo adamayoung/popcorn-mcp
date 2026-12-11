@@ -17,7 +17,9 @@ import { nameMatches } from '../epg/view.js';
 import type { ToolContext } from '../mcp/context.js';
 import { londonIso } from '../time.js';
 import { jsonResult, READ_ONLY, runTool } from './result.js';
-import { mediaTypeInput, tvRegionInput } from './shared.js';
+import { type ImagesBlock, imagesBlock, imageSizes, IMAGES_NOTE } from './images.js';
+import { isTmdbError } from '../tmdb/errors.js';
+import { loadBasic, mediaTypeInput, type Title, titleImages, tvRegionInput } from './shared.js';
 import type { ToolModule } from './types.js';
 
 const HOUR = 3_600_000;
@@ -78,6 +80,54 @@ function pageOf<T>(items: T[], limit: number, page: number) {
   };
 }
 
+/** At most this many TMDb lookups at once when adding images to airings. */
+const IMAGE_LOOKUPS_AT_ONCE = 6;
+
+type TitleImages = Pick<Title, 'posterPath' | 'backdropPath' | 'posterUrl'>;
+
+/**
+ * Add each matched title's TMDb poster and backdrop to its airings. The guide carries TMDb ids
+ * but no TMDb images, so each distinct title is looked up (cached as details, so repeats are
+ * free). Best effort: a title TMDb can't answer for just has no image fields, and live TV still
+ * answers if TMDb is down.
+ */
+async function withImages<T extends Airing>(
+  context: ToolContext,
+  airings: readonly T[],
+): Promise<{ airings: (T & Partial<TitleImages>)[]; images: ImagesBlock; tmdbCalls: number }> {
+  const sizes = await imageSizes(context);
+  let calls = sizes.tmdbCalls;
+  const wanted = new Map<string, { id: number; type: 'movie' | 'tv' }>();
+  for (const airing of airings) {
+    if (airing.tmdb !== undefined) wanted.set(`${airing.tmdb.type}:${airing.tmdb.id}`, airing.tmdb);
+  }
+  const found = new Map<string, TitleImages>();
+  const queue = [...wanted.entries()];
+  const worker = async () => {
+    for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
+      const [key, tmdb] = next;
+      try {
+        const result = await loadBasic(context, tmdb.type, tmdb.id, context.defaults.language);
+        if (!result.fromCache) calls += 1;
+        found.set(key, titleImages(result.value));
+      } catch (error) {
+        if (!isTmdbError(error)) throw error;
+        calls += 1;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: IMAGE_LOOKUPS_AT_ONCE }, worker));
+  return {
+    airings: airings.map((airing) => {
+      const images =
+        airing.tmdb === undefined ? undefined : found.get(`${airing.tmdb.type}:${airing.tmdb.id}`);
+      return images === undefined ? airing : { ...airing, ...images };
+    }),
+    images: imagesBlock(sizes.sizes),
+    tmdbCalls: calls,
+  };
+}
+
 function isFilm(p: Programme): boolean {
   return p.tmdb?.type === 'movie';
 }
@@ -106,7 +156,8 @@ export const liveTvTools: ToolModule = {
           '"what\'s on BBC One now?". Without `until`: what is airing at `at` on each channel, ' +
           'with what is next. With `until`: everything starting in that window, soonest first ' +
           '(e.g. at "18:00", until "23:59", kind "film" for films this evening). For one ' +
-          "channel's whole day use channel_schedule; for when one title is on use find_on_tv.",
+          "channel's whole day use channel_schedule; for when one title is on use find_on_tv." +
+          IMAGES_NOTE,
         inputSchema: {
           at: z
             .string()
@@ -266,18 +317,25 @@ export const liveTvTools: ToolModule = {
                   return true;
                 });
           const paged = pageOf(shown, input.limit, input.page);
+          const pictured = await withImages(context, paged.items);
           return jsonResult(
             {
               at: londonIso(at),
               ...(until === undefined ? {} : { until: londonIso(until) }),
               region: region.name,
-              airings: paged.items,
+              airings: pictured.airings,
               page: paged.page,
               totalPages: paged.totalPages,
               total: paged.total,
+              images: pictured.images,
               ...freshness(view),
             },
-            { count: paged.items.length, total: paged.total, window: until !== undefined },
+            {
+              count: paged.items.length,
+              total: paged.total,
+              window: until !== undefined,
+              tmdbCalls: pictured.tmdbCalls,
+            },
           );
         }),
     );
@@ -290,7 +348,8 @@ export const liveTvTools: ToolModule = {
           "One channel's TV guide for a day (UK time), from the Sky guide. Use for \"what's on " +
           'BBC Two tonight?", "Film4 schedule tomorrow". Channels go by name ("BBC One", ' +
           '"Channel 4") or number ("101"); use list_channels to see them. For every channel at ' +
-          'once use whats_on.',
+          'once use whats_on.' +
+          IMAGES_NOTE,
         inputSchema: {
           channel: z
             .string()
@@ -331,16 +390,18 @@ export const liveTvTools: ToolModule = {
             .schedule(channel.sid)
             .filter((p) => p.start < to && p.end > from)
             .map((p) => view.airing(p, channel, input.details));
+          const pictured = await withImages(context, airings);
           return jsonResult(
             {
               channel: channel.name,
               channelNumber: channel.number,
               region: region.name,
               date: isoDate(date),
-              airings,
+              airings: pictured.airings,
+              images: pictured.images,
               ...freshness(view),
             },
-            { count: airings.length },
+            { count: airings.length, tmdbCalls: pictured.tmdbCalls },
           );
         }),
     );
@@ -353,7 +414,8 @@ export const liveTvTools: ToolModule = {
           'When a film or series is on UK live TV in the next 7 days (Sky guide, UK time). Use ' +
           'for "is Paddington on TV this week?", "when is EastEnders on?". Prefer tmdb_id + ' +
           'type (from search) for an exact match; query matches guide titles, which Sky ' +
-          'sometimes shortens. For streaming, use where_to_watch.',
+          'sometimes shortens. For streaming, use where_to_watch.' +
+          IMAGES_NOTE,
         inputSchema: {
           tmdb_id: z
             .number()
@@ -443,15 +505,22 @@ export const liveTvTools: ToolModule = {
           const airings = found
             .slice(0, input.limit)
             .map((f) => view.airing(f.programme, f.channel));
+          const pictured = await withImages(context, airings);
           return jsonResult(
             {
               matchedBy,
               region: region.name,
-              airings,
+              airings: pictured.airings,
               total: found.length,
+              images: pictured.images,
               ...freshness(view),
             },
-            { count: airings.length, total: found.length, matchedBy },
+            {
+              count: airings.length,
+              total: found.length,
+              matchedBy,
+              tmdbCalls: pictured.tmdbCalls,
+            },
           );
         }),
     );

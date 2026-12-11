@@ -11,12 +11,21 @@ import {
   type MediaType,
   mediaTypeInput,
   regionInput,
+  titleAndYear,
   titleSummary,
   tmdbCalls,
   tmdbIdInput,
   trimText,
   tvRegionInput,
 } from './shared.js';
+import {
+  imagePath,
+  imagesBlock,
+  imageSizes,
+  imageUrl,
+  PROFILE_URL_SIZE,
+  IMAGES_NOTE,
+} from './images.js';
 import type { ToolModule } from './types.js';
 
 /** Live TV listings (the Sky guide) only cover the UK. */
@@ -57,6 +66,7 @@ const Details = z.object({
   vote_average: z.number().optional(),
   vote_count: z.number().optional(),
   poster_path: z.string().nullish(),
+  backdrop_path: z.string().nullish(),
   genres: z.array(z.object({ id: z.number().int(), name: z.string().max(100) })).max(50),
   runtime: z.number().nullish(),
   status: z.string().max(64).nullish(),
@@ -71,7 +81,12 @@ const Details = z.object({
   credits: z
     .object({
       cast: z
-        .array(Person.extend({ character: z.string().max(300).nullish() }))
+        .array(
+          Person.extend({
+            character: z.string().max(300).nullish(),
+            profile_path: z.string().nullish(),
+          }),
+        )
         .max(2000)
         .default([]),
       crew: z
@@ -199,7 +214,8 @@ export const titleTools: ToolModule = {
           'which services stream it in the country, and its next airings on UK live TV. Use ' +
           'after search, e.g. "tell me about Severance", "who directed Dune?", "how many ' +
           'seasons of The Bear are there?". For every way to watch (rent, buy, free), use ' +
-          'where_to_watch.',
+          'where_to_watch.' +
+          IMAGES_NOTE,
         inputSchema: {
           id: tmdbIdInput,
           type: mediaTypeInput,
@@ -219,12 +235,16 @@ export const titleTools: ToolModule = {
             language ?? context.defaults.language,
           );
           const d = result.value;
+          const images = await imageSizes(context);
           const summary = titleSummary(d, type);
           const tagline = trimText(d.tagline, 150);
           const cert = certification(d, type, country);
           const cast = (d.credits?.cast ?? []).slice(0, TOP_CAST).map((member) => ({
+            id: member.id,
             name: member.name,
             ...(member.character ? { character: trimText(member.character, 80) } : {}),
+            profilePath: imagePath(member.profile_path),
+            profileUrl: imageUrl(member.profile_path, PROFILE_URL_SIZE),
           }));
           const people =
             type === 'movie'
@@ -263,10 +283,11 @@ export const titleTools: ToolModule = {
               streamingOn: [...providers.stream, ...providers.free, ...providers.ads],
               nextAirings: tv.airings,
               ...(tv.liveTvNote === undefined ? {} : { liveTvNote: tv.liveTvNote }),
+              images: imagesBlock(images.sizes),
               attribution: JUSTWATCH_ATTRIBUTION,
               asOf: asOf(result),
             },
-            { tmdbCalls: tmdbCalls(result), airings: tv.airings.length },
+            { tmdbCalls: tmdbCalls(result) + images.tmdbCalls, airings: tv.airings.length },
           );
         }),
     );
@@ -299,7 +320,7 @@ export const titleTools: ToolModule = {
           const country = region ?? context.defaults.region;
           const result = await loadDetails(context, type, tmdbId, context.defaults.language);
           const d = result.value;
-          const { title, year } = titleSummary(d, type);
+          const { title, year } = titleAndYear(d, type);
           const header = { id: tmdbId, type, title, ...(year === undefined ? {} : { year }) };
           const all = d['watch/providers']?.results ?? {};
 
