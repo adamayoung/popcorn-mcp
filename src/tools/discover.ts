@@ -11,6 +11,7 @@ import {
   cached,
   languageInput,
   ListItem,
+  loadBasic,
   type MediaType,
   mediaTypeInput,
   pageInput,
@@ -22,7 +23,7 @@ import {
   tmdbIdInput,
 } from './shared.js';
 import type { ToolContext } from '../mcp/context.js';
-import { type ImageSizes, imageSizes } from './images.js';
+import { imagesBlock, imageSizes, IMAGES_NOTE } from './images.js';
 import type { ToolModule } from './types.js';
 
 const ListPage = paged(ListItem);
@@ -48,10 +49,10 @@ const nameOrId = z.union([z.string().trim().min(1).max(60), z.number().int().pos
 const yearInput = z.number().int().min(1870).max(2100).optional();
 
 /** The page's titles; `type` for typed lists, or each item's media_type (people dropped). */
-function titles(items: readonly ListItem[], sizes: ImageSizes, type?: MediaType) {
+function titles(items: readonly ListItem[], type?: MediaType) {
   return items.flatMap((item) => {
     const kind = type ?? item.media_type;
-    return kind === 'movie' || kind === 'tv' ? [titleSummary(item, kind, sizes)] : [];
+    return kind === 'movie' || kind === 'tv' ? [titleSummary(item, kind)] : [];
   });
 }
 
@@ -71,7 +72,8 @@ export const discoverTools: ToolModule = {
           'and rating. Use for "what\'s good on Prime?", "sci-fi on Disney+", "best Netflix ' +
           'films from the 90s" or "free films on iPlayer". Counts subscription, free and ' +
           'ad-funded availability; set include_paid for rent and buy too. Not for where one ' +
-          'known title streams: use where_to_watch for that.',
+          'known title streams: use where_to_watch for that.' +
+          IMAGES_NOTE,
         inputSchema: {
           providers: z
             .array(nameOrId)
@@ -174,7 +176,7 @@ export const discoverTools: ToolModule = {
             parse(ListPage, await context.tmdb.get(`3/discover/${type}`, query)),
           );
           const images = await imageSizes(context);
-          const results = titles(result.value.results, images.sizes, type);
+          const results = titles(result.value.results, type);
           return jsonResult(
             {
               providers: providers.map((p) => p.name),
@@ -186,6 +188,7 @@ export const discoverTools: ToolModule = {
               results,
               page: result.value.page,
               totalPages: result.value.total_pages,
+              images: imagesBlock(images.sizes),
               attribution: JUSTWATCH_ATTRIBUTION,
               asOf: asOf(result),
             },
@@ -209,7 +212,8 @@ export const discoverTools: ToolModule = {
           'What movies and series are trending on TMDb today or this week, worldwide. Use for ' +
           '"what\'s popular right now?" or "trending films this week"; set my_services to keep ' +
           "only what is watchable in the UK. For what's popular on one streaming service use " +
-          'browse_provider; for live TV use whats_on.',
+          'browse_provider; for live TV use whats_on.' +
+          IMAGES_NOTE,
         inputSchema: {
           type: z
             .enum(['all', 'movie', 'tv'])
@@ -248,23 +252,20 @@ export const discoverTools: ToolModule = {
             const filtered = await filteredPage(context, set, region, page, async (n) => {
               const result = await load(n);
               return {
-                titles: titles(
-                  result.value.results,
-                  images.sizes,
-                  type === 'all' ? undefined : type,
-                ),
+                titles: titles(result.value.results, type === 'all' ? undefined : type),
                 totalPages: result.value.total_pages,
                 tmdbCalls: tmdbCalls(result) + (n === page ? images.tmdbCalls : 0),
               };
             });
-            return filteredResult({ type, window }, set, page, filtered);
+            return filteredResult(
+              { type, window, images: imagesBlock(images.sizes) },
+              set,
+              page,
+              filtered,
+            );
           }
           const result = await load(page);
-          const results = titles(
-            result.value.results,
-            images.sizes,
-            type === 'all' ? undefined : type,
-          );
+          const results = titles(result.value.results, type === 'all' ? undefined : type);
           return jsonResult(
             {
               type,
@@ -272,6 +273,7 @@ export const discoverTools: ToolModule = {
               results,
               page: result.value.page,
               totalPages: result.value.total_pages,
+              images: imagesBlock(images.sizes),
               asOf: asOf(result),
             },
             { count: results.length, tmdbCalls: tmdbCalls(result) + images.tmdbCalls },
@@ -286,7 +288,8 @@ export const discoverTools: ToolModule = {
         description:
           'Movies or series like a given one: TMDb recommendations blended with similar titles, ' +
           'best rated first (titles in both lists lead; obscure ones are left out). Use for ' +
-          '"something like Severance" or "films like Arrival". Get the id from search first.',
+          '"something like Severance" or "films like Arrival". Get the id from search first.' +
+          IMAGES_NOTE,
         inputSchema: {
           id: tmdbIdInput,
           type: mediaTypeInput,
@@ -301,14 +304,9 @@ export const discoverTools: ToolModule = {
           const { id: tmdbId, type, page } = input;
           const lang = input.language ?? context.defaults.language;
           const path = `3/${type}/${id(tmdbId)}`;
-          const basis = await cached(
-            context,
-            'details',
-            `basic:${type}:${tmdbId}:${lang}`,
-            async () => parse(ListItem, await context.tmdb.get(path, { language: lang })),
-          );
+          const basis = await loadBasic(context, type, tmdbId, lang);
           const images = await imageSizes(context);
-          const based = titleSummary(basis.value, type, images.sizes);
+          const based = titleSummary(basis.value, type);
           const basedOn = {
             id: based.id,
             type,
@@ -319,28 +317,21 @@ export const discoverTools: ToolModule = {
           const set = await serviceSet(context, input, type, region);
           if (set !== undefined) {
             const filtered = await filteredPage(context, set, region, page, (n) =>
-              recommendationPage(context, images.sizes, path, tmdbId, type, lang, n),
+              recommendationPage(context, path, tmdbId, type, lang, n),
             );
-            return filteredResult({ basedOn }, set, page, {
+            return filteredResult({ basedOn, images: imagesBlock(images.sizes) }, set, page, {
               ...filtered,
               tmdbCalls: filtered.tmdbCalls + tmdbCalls(basis) + images.tmdbCalls,
             });
           }
-          const result = await recommendationPage(
-            context,
-            images.sizes,
-            path,
-            tmdbId,
-            type,
-            lang,
-            page,
-          );
+          const result = await recommendationPage(context, path, tmdbId, type, lang, page);
           return jsonResult(
             {
               basedOn,
               results: result.titles,
               page,
               totalPages: result.totalPages,
+              images: imagesBlock(images.sizes),
               asOf: result.asOf,
             },
             {
@@ -356,7 +347,6 @@ export const discoverTools: ToolModule = {
 /** One page of recommendations: /recommendations and /similar blended, best first. */
 async function recommendationPage(
   context: ToolContext,
-  sizes: ImageSizes,
   path: string,
   tmdbId: number,
   type: MediaType,
@@ -382,7 +372,6 @@ async function recommendationPage(
   return {
     titles: titles(
       [...merged.values()].sort((a, b) => b.score - a.score).map((entry) => entry.item),
-      sizes,
       type,
     ),
     totalPages: Math.max(result.value.total_pages, similar.value.total_pages),

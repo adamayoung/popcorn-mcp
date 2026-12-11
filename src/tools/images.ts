@@ -12,9 +12,6 @@ export interface ImageSizes {
   readonly profile: readonly string[];
 }
 
-/** A full image URL for each size, keyed by size: `{ w92: 'https://…', original: 'https://…' }`. */
-export type ImageUrls = Record<string, string>;
-
 /**
  * TMDb's sizes as of 2026-12, used when /configuration can't be fetched so titles still carry
  * images. TMDb has kept these unchanged for years.
@@ -69,13 +66,47 @@ export async function imageSizes(
   return { sizes: result.value, tmdbCalls: result.fromCache ? 0 : 1 };
 }
 
-/** A URL for each size of a TMDb image path, or undefined when there is no (valid) path. */
-export function imageUrls(
-  path: string | null | undefined,
-  sizes: readonly string[],
-): ImageUrls | undefined {
-  if (path === null || path === undefined || !/^\/[A-Za-z0-9_-]+\.[a-z]{3,4}$/.test(path))
-    return undefined;
-  if (sizes.length === 0) return undefined;
-  return Object.fromEntries(sizes.map((size) => [size, `${TMDB_IMAGE_URL}${size}${path}`]));
+/** Appended to the description of every tool whose results carry images. */
+export const IMAGES_NOTE =
+  ' Titles carry posterPath and backdropPath (people profilePath; null when TMDb has none) and ' +
+  'a ready-made posterUrl (w342) or profileUrl (w185); for another size use the images block: ' +
+  'base + size + path.';
+
+/** The size of the ready-made `posterUrl` on every title. */
+export const POSTER_URL_SIZE = 'w342';
+/** The size of the ready-made `profileUrl` on every person (TMDb has no w342 profile size). */
+export const PROFILE_URL_SIZE = 'w185';
+
+/**
+ * The one `images` block a result carries: the base and every size TMDb serves, so a client can
+ * build any size from an item's `posterPath`, `backdropPath` or `profilePath` as
+ * `base + size + path`.
+ */
+export interface ImagesBlock {
+  base: string;
+  posterSizes: readonly string[];
+  backdropSizes: readonly string[];
+  profileSizes: readonly string[];
+}
+
+export function imagesBlock(sizes: ImageSizes): ImagesBlock {
+  return {
+    base: TMDB_IMAGE_URL,
+    posterSizes: sizes.poster,
+    backdropSizes: sizes.backdrop,
+    profileSizes: sizes.profile,
+  };
+}
+
+/** A TMDb image path ("/abc.jpg"), or null when TMDb has none (or sent something malformed). */
+export function imagePath(path: string | null | undefined): string | null {
+  return path !== null && path !== undefined && /^\/[A-Za-z0-9_-]+\.[a-z]{3,4}$/.test(path)
+    ? path
+    : null;
+}
+
+/** A full image URL at one size, or null when there is no image. */
+export function imageUrl(path: string | null | undefined, size: string): string | null {
+  const clean = imagePath(path);
+  return clean === null ? null : `${TMDB_IMAGE_URL}${size}${clean}`;
 }

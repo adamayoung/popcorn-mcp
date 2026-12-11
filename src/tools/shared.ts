@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import type { CacheKind, Cached } from '../cache.js';
 import type { ToolContext } from '../mcp/context.js';
+import { id, parse } from '../tmdb/api.js';
 import { TMDB_WEB_URL } from '../tmdb/urls.js';
-import { type ImageSizes, type ImageUrls, imageUrls } from './images.js';
+import { imagePath, imageUrl, POSTER_URL_SIZE } from './images.js';
 
 export type MediaType = 'movie' | 'tv';
 
@@ -121,10 +122,11 @@ export interface Title {
   overview?: string;
   rating?: number;
   votes?: number;
-  /** Poster at every TMDb size, keyed by size (w92 … original). */
-  posterUrls?: ImageUrls;
-  /** Backdrop (wide still) at every TMDb size. */
-  backdropUrls?: ImageUrls;
+  /** Image paths, or null when TMDb has none; any size is `images.base + size + path`. */
+  posterPath: string | null;
+  backdropPath: string | null;
+  /** The poster at w342, ready to use, or null. */
+  posterUrl: string | null;
   tmdbUrl: string;
 }
 
@@ -140,21 +142,19 @@ export function titleAndYear(
   };
 }
 
-/** The poster and backdrop URLs of a title, at every size; absent images are left out. */
+/** A title's image fields. Results that carry them also carry `imagesBlock()` once. */
 export function titleImages(
   item: Pick<ListItem, 'poster_path' | 'backdrop_path'>,
-  sizes: ImageSizes,
-): Pick<Title, 'posterUrls' | 'backdropUrls'> {
-  const poster = imageUrls(item.poster_path, sizes.poster);
-  const backdrop = imageUrls(item.backdrop_path, sizes.backdrop);
+): Pick<Title, 'posterPath' | 'backdropPath' | 'posterUrl'> {
   return {
-    ...(poster === undefined ? {} : { posterUrls: poster }),
-    ...(backdrop === undefined ? {} : { backdropUrls: backdrop }),
+    posterPath: imagePath(item.poster_path),
+    backdropPath: imagePath(item.backdrop_path),
+    posterUrl: imageUrl(item.poster_path, POSTER_URL_SIZE),
   };
 }
 
-/** Shape a TMDb list item. `sizes` comes from `imageSizes(context)`. */
-export function titleSummary(item: ListItem, type: MediaType, sizes: ImageSizes): Title {
+/** Shape a TMDb list item. `type` is required unless the item carries `media_type`. */
+export function titleSummary(item: ListItem, type: MediaType): Title {
   const overview = trimText(item.overview);
   const score = rating(item.vote_average, item.vote_count);
   return {
@@ -163,9 +163,21 @@ export function titleSummary(item: ListItem, type: MediaType, sizes: ImageSizes)
     ...titleAndYear(item, type),
     ...(overview === undefined ? {} : { overview }),
     ...(score === undefined ? {} : { rating: score, votes: item.vote_count }),
-    ...titleImages(item, sizes),
+    ...titleImages(item),
     tmdbUrl: tmdbUrl(type, item.id),
   };
+}
+
+/** A movie's or series' basic details (no append_to_response), cached as `details`. */
+export function loadBasic(
+  context: ToolContext,
+  type: MediaType,
+  tmdbId: number,
+  language: string,
+): Promise<Cached<ListItem>> {
+  return cached(context, 'details', `basic:${type}:${tmdbId}:${language}`, async () =>
+    parse(ListItem, await context.tmdb.get(`3/${type}/${id(tmdbId)}`, { language })),
+  );
 }
 
 /** A TMDb paged list: `{ page, results, total_pages }`. */

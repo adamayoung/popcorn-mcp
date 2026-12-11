@@ -30,10 +30,12 @@ data). It speaks the Streamable HTTP transport on a single URL, `/mcp`. Every to
 
 <!-- tools:end -->
 
-**Images.** Every movie and series in a result carries `posterUrls` and `backdropUrls`, and every
-person (search results, `person`, `title_details` cast) `profileUrls`: a full URL for each size
-TMDb serves, keyed by size (`w92` … `original`). The sizes come from TMDb's `/configuration`,
-cached for a day. A title or person with no image has no field.
+**Images.** Every movie and series in a result (including TV airings matched to TMDb) carries
+`posterPath`, `backdropPath` and a ready-made `posterUrl` (w342); every person (search, `person`,
+`title_details` cast) `profilePath` and `profileUrl` (w185). They are null when TMDb has no image.
+Each result has one `images` block with the base URL and the poster, backdrop and profile sizes
+from TMDb's `/configuration` (cached for a day): any size is `base + size + path`. The guide has
+no TMDb images, so the live TV tools look up each matched title (cached, best effort).
 
 Defaults: country `GB`, language `en-GB`, times in `Europe/London`, Sky region East Midlands HD.
 Each tool takes overrides.

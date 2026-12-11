@@ -1,16 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_IMAGE_SIZES, imageUrls } from '../../src/tools/images.js';
+import { DEFAULT_IMAGE_SIZES, imagePath, imageUrl } from '../../src/tools/images.js';
 import { fixture } from '../fixtures/index.js';
 import { audits, connect, expectNoSecrets } from './harness.js';
 
 const CONFIGURATION = 'GET /3/configuration';
 
-interface Page {
-  results: { posterUrls?: Record<string, string>; backdropUrls?: Record<string, string> }[];
+interface Images {
+  base: string;
+  posterSizes: string[];
+  backdropSizes: string[];
+  profileSizes: string[];
 }
 
 describe('image sizes', () => {
-  it('fetches the sizes from /configuration once and builds a URL for each', async () => {
+  it('fetches the sizes from /configuration once and lists them in an images block', async () => {
     const { call, tmdb, lines } = await connect({ coldImageSizes: true });
     const configuration = fixture('tmdb/configuration') as { images: Record<string, string[]> };
     // A size TMDb adds later shows up without a code change.
@@ -20,10 +23,12 @@ describe('image sizes', () => {
 
     const result = await call('trending');
     expect(result.isError).toBeFalsy();
-    const first = (result.structuredContent as Page).results[0];
-    expect(Object.keys(first?.posterUrls ?? {})).toEqual(['w92', 'w2000', 'original']);
-    expect(Object.keys(first?.backdropUrls ?? {})).toEqual(['w300', 'w780', 'w1280', 'original']);
-    expect(first?.posterUrls?.w2000).toMatch(/^https:\/\/image\.tmdb\.org\/t\/p\/w2000\/\w+/);
+    expect((result.structuredContent as { images: Images }).images).toEqual({
+      base: 'https://image.tmdb.org/t/p/',
+      posterSizes: ['w92', 'w2000', 'original'],
+      backdropSizes: ['w300', 'w780', 'w1280', 'original'],
+      profileSizes: ['w45', 'w185', 'h632', 'original'],
+    });
     expect(audits(lines)[0]?.details).toMatchObject({ tmdbCalls: 2 });
 
     await call('trending', { page: 2 });
@@ -43,10 +48,12 @@ describe('image sizes', () => {
     });
     tmdb.state.fixtures.set('GET /3/trending/all/day', fixture('tmdb/trending-all-day'));
     const result = await call('trending');
-    const first = (result.structuredContent as Page).results[0];
-    expect(Object.keys(first?.posterUrls ?? {})).toEqual(['w92', 'original']);
+    const images = (result.structuredContent as { images: Images }).images;
+    expect(images.base).toBe('https://image.tmdb.org/t/p/');
+    expect(images.posterSizes).toEqual(['w92', 'original']);
     // An empty list falls back to the known sizes.
-    expect(Object.keys(first?.backdropUrls ?? {})).toEqual([...DEFAULT_IMAGE_SIZES.backdrop]);
+    expect(images.backdropSizes).toEqual([...DEFAULT_IMAGE_SIZES.backdrop]);
+    expect(images.profileSizes).toEqual(['w45']);
     expect(JSON.stringify(result)).not.toContain('example.com');
   });
 
@@ -55,8 +62,8 @@ describe('image sizes', () => {
     tmdb.state.fixtures.set('GET /3/trending/all/day', fixture('tmdb/trending-all-day'));
     const result = await call('trending');
     expect(result.isError).toBeFalsy();
-    const first = (result.structuredContent as Page).results[0];
-    expect(Object.keys(first?.posterUrls ?? {})).toEqual([...DEFAULT_IMAGE_SIZES.poster]);
+    const images = (result.structuredContent as { images: Images }).images;
+    expect(images.posterSizes).toEqual([...DEFAULT_IMAGE_SIZES.poster]);
 
     tmdb.state.fixtures.set(CONFIGURATION, fixture('tmdb/configuration'));
     await call('trending', { page: 2 });
@@ -64,19 +71,16 @@ describe('image sizes', () => {
   });
 });
 
-describe('imageUrls', () => {
-  it('builds one URL per size', () => {
-    expect(imageUrls('/abc.jpg', ['w92', 'original'])).toEqual({
-      w92: 'https://image.tmdb.org/t/p/w92/abc.jpg',
-      original: 'https://image.tmdb.org/t/p/original/abc.jpg',
-    });
+describe('imagePath and imageUrl', () => {
+  it('builds a URL at one size', () => {
+    expect(imagePath('/abc.jpg')).toBe('/abc.jpg');
+    expect(imageUrl('/abc.jpg', 'w342')).toBe('https://image.tmdb.org/t/p/w342/abc.jpg');
   });
 
-  it('leaves out missing and malformed paths', () => {
-    expect(imageUrls(null, ['w92'])).toBeUndefined();
-    expect(imageUrls(undefined, ['w92'])).toBeUndefined();
-    expect(imageUrls('', ['w92'])).toBeUndefined();
-    expect(imageUrls('/../etc/passwd', ['w92'])).toBeUndefined();
-    expect(imageUrls('https://evil.example.com/a.jpg', ['w92'])).toBeUndefined();
+  it('gives null for missing and malformed paths', () => {
+    for (const path of [null, undefined, '', '/..', '/../etc/passwd', 'https://x.example/a.jpg']) {
+      expect(imagePath(path)).toBeNull();
+      expect(imageUrl(path, 'w342')).toBeNull();
+    }
   });
 });

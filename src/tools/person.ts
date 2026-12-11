@@ -16,7 +16,14 @@ import {
   tmdbUrl,
   trimText,
 } from './shared.js';
-import { type ImageUrls, imageSizes, imageUrls } from './images.js';
+import {
+  imagePath,
+  imagesBlock,
+  imageSizes,
+  imageUrl,
+  PROFILE_URL_SIZE,
+  IMAGES_NOTE,
+} from './images.js';
 import type { ToolModule } from './types.js';
 
 const Credit = ListItem.extend({
@@ -55,8 +62,9 @@ interface FilmographyEntry {
   title: string;
   year?: number;
   role?: string;
-  posterUrls?: ImageUrls;
-  backdropUrls?: ImageUrls;
+  posterPath: string | null;
+  backdropPath: string | null;
+  posterUrl: string | null;
 }
 
 interface Work {
@@ -97,7 +105,8 @@ export const personTools: ToolModule = {
         description:
           "An actor's or film-maker's short bio, what they're best known for and their most " +
           'notable work (top 20 by TMDb votes, with role). Use for "what has Florence Pugh been ' +
-          'in?" or "who is Denis Villeneuve?". Get the id from search with type person first.',
+          'in?" or "who is Denis Villeneuve?". Get the id from search with type person first.' +
+          IMAGES_NOTE,
         inputSchema: { id: tmdbIdInput, language: languageInput },
         annotations: READ_ONLY,
       },
@@ -124,7 +133,7 @@ export const personTools: ToolModule = {
               : credits.crew.filter((c) => c.department === department);
           const knownFor: Title[] = works(main.length > 0 ? main : credits.cast)
             .slice(0, KNOWN_FOR)
-            .map((work) => titleSummary(work.item, work.type, images.sizes));
+            .map((work) => titleSummary(work.item, work.type));
           const filmography: FilmographyEntry[] = works([...credits.cast, ...credits.crew])
             .slice(0, FILMOGRAPHY)
             .map((work) => ({
@@ -132,13 +141,12 @@ export const personTools: ToolModule = {
               type: work.type,
               ...titleAndYear(work.item, work.type),
               ...(work.roles.length === 0 ? {} : { role: work.roles.join('; ') }),
-              ...titleImages(work.item, images.sizes),
+              ...titleImages(work.item),
             }));
           const born = isoDate(person.birthday);
           const died = isoDate(person.deathday);
           const place = person.place_of_birth?.trim();
           const bio = trimText(person.biography, BIO_CHARS);
-          const profile = imageUrls(person.profile_path, images.sizes.profile);
           return jsonResult(
             {
               id: person.id,
@@ -148,9 +156,11 @@ export const personTools: ToolModule = {
               ...(died === undefined ? {} : { died }),
               ...(place === undefined || place === '' ? {} : { placeOfBirth: place }),
               ...(bio === undefined ? {} : { bio }),
-              ...(profile === undefined ? {} : { profileUrls: profile }),
+              profilePath: imagePath(person.profile_path),
+              profileUrl: imageUrl(person.profile_path, PROFILE_URL_SIZE),
               knownFor,
               filmography,
+              images: imagesBlock(images.sizes),
               tmdbUrl: tmdbUrl('person', person.id),
               asOf: asOf(result),
             },

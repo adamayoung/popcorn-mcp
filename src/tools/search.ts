@@ -14,7 +14,14 @@ import {
   tmdbCalls,
   tmdbUrl,
 } from './shared.js';
-import { type ImageSizes, type ImageUrls, imageSizes, imageUrls } from './images.js';
+import {
+  imagePath,
+  imagesBlock,
+  imageSizes,
+  imageUrl,
+  PROFILE_URL_SIZE,
+  IMAGES_NOTE,
+} from './images.js';
 import type { ToolModule } from './types.js';
 
 /** A search/multi or search/person item: a movie, a series or a person. */
@@ -37,13 +44,14 @@ export interface PersonSummary {
   name: string;
   knownForDepartment?: string;
   knownFor: string[];
-  /** Profile photo at every TMDb size, keyed by size (w45 … original). */
-  profileUrls?: ImageUrls;
+  /** Profile photo path, or null; any size is `images.base + size + path`. */
+  profilePath: string | null;
+  /** The profile photo at w185, ready to use, or null. */
+  profileUrl: string | null;
   tmdbUrl: string;
 }
 
-function personSummary(item: SearchItem, sizes: ImageSizes): PersonSummary {
-  const profile = imageUrls(item.profile_path, sizes.profile);
+function personSummary(item: SearchItem): PersonSummary {
   const department = item.known_for_department ?? undefined;
   return {
     id: item.id,
@@ -54,7 +62,8 @@ function personSummary(item: SearchItem, sizes: ImageSizes): PersonSummary {
       .map((work) => work.title ?? work.name ?? '')
       .filter((title) => title !== '')
       .slice(0, 3),
-    ...(profile === undefined ? {} : { profileUrls: profile }),
+    profilePath: imagePath(item.profile_path),
+    profileUrl: imageUrl(item.profile_path, PROFILE_URL_SIZE),
     tmdbUrl: tmdbUrl('person', item.id),
   };
 }
@@ -76,7 +85,8 @@ export const searchTools: ToolModule = {
           'takes. Use first for "where can I watch Severance?" (then where_to_watch), "tell ' +
           'me about Dune" (then title_details) or "what has Florence Pugh been in?" (then ' +
           'person). Set type to narrow the search, and year to pick between remakes. Set ' +
-          'my_services for "what can I watch with X in it" style lookups (people are left out).',
+          'my_services for "what can I watch with X in it" style lookups (people are left out).' +
+          IMAGES_NOTE,
         inputSchema: {
           query: z.string().trim().min(1).max(200).describe('What to search for, e.g. "dune".'),
           type: z
@@ -132,7 +142,7 @@ export const searchTools: ToolModule = {
               for (const item of result.value.results) {
                 const kind = type === 'all' ? item.media_type : type;
                 if (kind !== 'movie' && kind !== 'tv') continue;
-                const title = titleSummary(item, kind, images.sizes);
+                const title = titleSummary(item, kind);
                 if (year !== undefined && title.year !== year) continue;
                 found.push(title);
               }
@@ -142,7 +152,7 @@ export const searchTools: ToolModule = {
                 tmdbCalls: tmdbCalls(result) + (n === page ? images.tmdbCalls : 0),
               };
             });
-            return filteredResult({ type }, set, page, filtered);
+            return filteredResult({ type, images: imagesBlock(images.sizes) }, set, page, filtered);
           }
           const result = await load(page);
 
@@ -151,9 +161,9 @@ export const searchTools: ToolModule = {
             const kind = type === 'all' ? item.media_type : type;
             if (kind === 'person') {
               if (type === 'all' && year !== undefined) continue;
-              results.push(personSummary(item, images.sizes));
+              results.push(personSummary(item));
             } else if (kind === 'movie' || kind === 'tv') {
-              const title = titleSummary(item, kind, images.sizes);
+              const title = titleSummary(item, kind);
               if (type === 'all' && year !== undefined && title.year !== year) continue;
               results.push(title);
             }
@@ -165,6 +175,7 @@ export const searchTools: ToolModule = {
               results,
               page: result.value.page,
               totalPages: result.value.total_pages,
+              images: imagesBlock(images.sizes),
               ...(note === undefined ? {} : { note }),
               asOf: asOf(result),
             },
